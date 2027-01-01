@@ -2,19 +2,18 @@
 
 Branch Education–style **60-second `9:16` (`1080×1920`, `30 fps`)** 3D hardware cutaway film explaining how a smartphone microchip/processor works — built with Three.js inside [`doorlessai/explainer-video`](https://github.com/doorlessai/explainer-video) and upgraded with **10 cinematic rendering layers**.
 
-![QA Contact Sheet](previews/smartphone-microchip-3d-cinematic-qa.jpg)
+## Direct Video Download
+- **[`smartphone-microchip-3d-cinematic-9x16.mp4`](https://raw.githubusercontent.com/rahulpaul9999rp-maker/smartphone-microchip-3d-explainer/main/smartphone-microchip-3d-cinematic-9x16.mp4)** (`39 MB`, `1080×1920`, `30 fps`, `60.0s`, H.264 `crf 21` + exact `-14.0 LUFS` AAC stereo, `+faststart`)
+- **[`captions/smartphone-microchip-3d-cinematic-9x16.srt`](captions/smartphone-microchip-3d-cinematic-9x16.srt)** (18 synced Hinglish subtitle cues)
 
-## Download Full Master MP4s (GitHub Releases)
-> The final cinematic master MP4 is **102 MB (`14.16 Mbps`)**, slightly over GitHub's 100 MiB regular `git` blob limit, so full lossless masters are attached directly to the **`v1.0` Release**:
-- **Final Cinematic Master (10-layer realism, v3):** `smartphone-microchip-3d-cinematic-9x16.mp4` (`102 MB`, `1080×1920`, `30 fps`, `60.0s`, `-14.0 LUFS`)
-- **v2 Master (comparison):** `smartphone-microchip-3d-9x16.mp4` (`92 MB`)
+![QA Contact Sheet](previews/smartphone-microchip-3d-cinematic-qa.jpg)
 
 ## Verified Specs
 | Metric | Value |
 | --- | --- |
 | Resolution / FPS | `1080×1920` (9:16) · `30 fps` · `1,800` frames |
 | Duration | `60.000s` |
-| Video Codec | H.264 (`yuv420p`, `crf 17`, `+faststart`, `14.16 Mbps`) |
+| Video Codec | H.264 (`yuv420p`, `+faststart`, GitHub-ready `39 MB` from `102 MB` `crf 17` master) |
 | Audio Codec | AAC stereo, `48 kHz`, `192 kbps` (`editorial_pulse` BGM + 27 Foley SFX) |
 | Loudness | **`-14.0 LUFS`** integrated · **`-0.9 dBTP`** true peak · `2.3 LU` LRA |
 | Readcheck QA | `passed: true` (`minPixelStd: 40.04`, `maxMotionDiff: 90.15`, zero issues) |
@@ -36,13 +35,6 @@ Branch Education–style **60-second `9:16` (`1080×1920`, `30 fps`)** 3D hardwa
 | :---: | :---: |
 | ![Copper Traces](previews/key_34s_traces.png) | ![Transistor](previews/key_45s_transistor.png) |
 
-## Repository Structure
-- `src/index.html` — Deterministic Three.js scene (`branch-hardware-3d` architecture + 10 realism layers)
-- `src/build_audio.py` — Hinglish script, timing & optional `edge-tts` voiceover builder
-- `src/audio/` — `timing.json`, `captions.srt`, `events.json` (27 synced Foley cues)
-- `captions/` — Final synced `.srt` subtitles
-- `previews/` — QA contact sheet, poster WebP & full-res macro PNGs
-
 ## 60-Second Shot Plan
 | Beat | Time | Shot |
 | --- | --- | --- |
@@ -52,3 +44,6 @@ Branch Education–style **60-second `9:16` (`1080×1920`, `30 fps`)** 3D hardwa
 | 4 | `29–39s` | Macro fly-through along bent copper traces with cyan carriers & spiraling `Vertical Vias` |
 | 5 | `39–52s` | Planar cutaway `Transistor` toggling `ON · 1` / `OFF · 0` + pullback revealing 5×5 shimmering array |
 | 6 | `52–60s` | Close daylight concrete reassembly lowering board & glowing OLED display into titanium shell |
+
+## Notes
+- Voiceover (`edge-tts`) could not be synthesized in the offline build sandbox because `speech.platform.bing.com` was unreachable; audio contains the `-14.0 LUFS` `editorial_pulse` BGM + 27 synced Foley SFX, with Hinglish subtitles synced on-screen and in `.srt`.
