@@ -1,0 +1,137 @@
+[
+  {
+    "t": 1.45,
+    "sfx": "pop",
+    "gain": 0.42
+  },
+  {
+    "t": 1.65,
+    "sfx": "radar_ping",
+    "gain": 0.35
+  },
+  {
+    "t": 3.15,
+    "sfx": "whoosh",
+    "gain": 0.55
+  },
+  {
+    "t": 4.55,
+    "sfx": "click",
+    "gain": 0.55
+  },
+  {
+    "t": 9,
+    "sfx": "whoosh",
+    "gain": 0.58
+  },
+  {
+    "t": 9.95,
+    "sfx": "data_tick",
+    "gain": 0.5
+  },
+  {
+    "t": 10.65,
+    "sfx": "data_tick",
+    "gain": 0.48
+  },
+  {
+    "t": 11.45,
+    "sfx": "data_tick",
+    "gain": 0.5
+  },
+  {
+    "t": 12.25,
+    "sfx": "chime",
+    "gain": 0.38
+  },
+  {
+    "t": 15.2,
+    "sfx": "riser",
+    "gain": 0.34
+  },
+  {
+    "t": 19,
+    "sfx": "whoosh",
+    "gain": 0.62
+  },
+  {
+    "t": 20.6,
+    "sfx": "click",
+    "gain": 0.55
+  },
+  {
+    "t": 22.8,
+    "sfx": "click",
+    "gain": 0.48
+  },
+  {
+    "t": 26.2,
+    "sfx": "riser",
+    "gain": 0.32
+  },
+  {
+    "t": 29,
+    "sfx": "whoosh",
+    "gain": 0.52
+  },
+  {
+    "t": 31.8,
+    "sfx": "data_tick",
+    "gain": 0.46
+  },
+  {
+    "t": 34.4,
+    "sfx": "radar_ping",
+    "gain": 0.36
+  },
+  {
+    "t": 36.8,
+    "sfx": "data_tick",
+    "gain": 0.46
+  },
+  {
+    "t": 39,
+    "sfx": "sub_drop",
+    "gain": 0.4
+  },
+  {
+    "t": 40.9,
+    "sfx": "click",
+    "gain": 0.64
+  },
+  {
+    "t": 45.8,
+    "sfx": "click",
+    "gain": 0.56
+  },
+  {
+    "t": 47.6,
+    "sfx": "chime",
+    "gain": 0.42
+  },
+  {
+    "t": 49.4,
+    "sfx": "data_tick",
+    "gain": 0.44
+  },
+  {
+    "t": 52,
+    "sfx": "whoosh",
+    "gain": 0.58
+  },
+  {
+    "t": 56.3,
+    "sfx": "click",
+    "gain": 0.78
+  },
+  {
+    "t": 57.1,
+    "sfx": "click",
+    "gain": 0.82
+  },
+  {
+    "t": 57.45,
+    "sfx": "chime",
+    "gain": 0.55
+  }
+]
