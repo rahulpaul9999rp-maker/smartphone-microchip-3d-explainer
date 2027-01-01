@@ -1,0 +1,1753 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How a Smartphone Microchip Works · Branch Hardware 3D</title>
+<script type="importmap">{"imports":{"three":"/node_modules/three/build/three.module.js"}}</script>
+</head>
+<body>
+<script type="module">
+import * as T from 'three';
+import { ExplainerStage } from '/core/runtime/stage.js';
+import { createPhysicalWorld, PhysicalMaterials } from '/core/runtime/physical-world.js';
+import { TAU, clamp, lerp, createRng, noise2D, smoothstep as ease } from '/core/runtime/motion.js';
+
+const DUR = 60;
+const EVENTS = [
+  // Beat 1: Hook — tap ripple + back shell lift
+  { t: 1.45, sfx: 'pop', gain: 0.42 },
+  { t: 1.65, sfx: 'radar_ping', gain: 0.35 },
+  { t: 3.15, sfx: 'whoosh', gain: 0.55 },
+  { t: 4.55, sfx: 'click', gain: 0.55 },
+  // Beat 2: Motherboard crane + yellow regulator sequence
+  { t: 9.0, sfx: 'whoosh', gain: 0.58 },
+  { t: 9.95, sfx: 'data_tick', gain: 0.50 },
+  { t: 10.65, sfx: 'data_tick', gain: 0.48 },
+  { t: 11.45, sfx: 'data_tick', gain: 0.50 },
+  { t: 12.25, sfx: 'chime', gain: 0.38 },
+  { t: 15.20, sfx: 'riser', gain: 0.34 },
+  // Beat 3: Silicon layers exploded
+  { t: 19.0, sfx: 'whoosh', gain: 0.62 },
+  { t: 20.6, sfx: 'click', gain: 0.55 },
+  { t: 22.8, sfx: 'click', gain: 0.48 },
+  { t: 26.2, sfx: 'riser', gain: 0.32 },
+  // Beat 4: Copper traces & vertical vias macro
+  { t: 29.0, sfx: 'whoosh', gain: 0.52 },
+  { t: 31.8, sfx: 'data_tick', gain: 0.46 },
+  { t: 34.4, sfx: 'radar_ping', gain: 0.36 },
+  { t: 36.8, sfx: 'data_tick', gain: 0.46 },
+  // Beat 5: Transistor ON / OFF / ON + array pullback
+  { t: 39.0, sfx: 'sub_drop', gain: 0.40 },
+  { t: 40.9, sfx: 'click', gain: 0.64 },
+  { t: 45.8, sfx: 'click', gain: 0.56 },
+  { t: 47.6, sfx: 'chime', gain: 0.42 },
+  { t: 49.4, sfx: 'data_tick', gain: 0.44 },
+  // Beat 6: Reassemble & payoff
+  { t: 52.0, sfx: 'whoosh', gain: 0.58 },
+  { t: 56.3, sfx: 'click', gain: 0.78 },
+  { t: 57.1, sfx: 'click', gain: 0.82 },
+  { t: 57.45, sfx: 'chime', gain: 0.55 },
+];
+
+const CAPTIONS = [
+  [0.25, 3.10, "Kabhi socha hai? Phone screen par ek tap karte ho,"],
+  [3.10, 6.00, "aur turant video chal jaati hai ya app khul jaata hai!"],
+  [6.00, 8.85, "Andar aisa kya hai jo itni tezi se kaam karta hai?"],
+  [9.25, 13.00, "Iske peeche hai phone ka sabse chhota, powerful dimaag —"],
+  [13.00, 16.00, "Microchip, jise hum Processor kehte hain."],
+  [16.00, 18.85, "Nakhun ke size ka ek chhota sa silicon tukda."],
+  [19.25, 22.80, "Ye chip layered silicon die aur metal lid se bani hai."],
+  [22.80, 26.20, "Neeche substrate aur hundreds of tiny solder balls."],
+  [26.20, 28.85, "Chaliye is silicon die ke andar zoom karein."],
+  [29.25, 32.80, "Jaise hi screen touch hoti hai, tiny electric signals"],
+  [32.80, 36.20, "bent copper lines se hote huye aage bhaagte hain,"],
+  [36.20, 38.85, "aur vertical vias se crossing layers paar karte hain."],
+  [39.25, 42.60, "Andar hain billions of microscopic switches — Transistors."],
+  [42.60, 45.80, "Har transistor sirf ON (1) ya OFF (0) karta hai."],
+  [45.80, 48.60, "Yellow gate khulte hi cyan channel ban jaata hai,"],
+  [48.60, 51.85, "aur croreon switches ek second mein calculations solve karte hain."],
+  [52.25, 55.60, "Toh screen par dikhne wala ye fast magic"],
+  [55.60, 59.70, "ek chhoti si silicon chip ke electric switches ka kamaal hai!"],
+];
+
+const st = new ExplainerStage({
+  id: 'smartphone-microchip-3d',
+  title: 'How a Smartphone Microchip Works',
+  duration: DUR,
+  fps: 30,
+  events: EVENTS,
+});
+window.DUR = DUR;
+window.EV = EVENTS;
+window.EXPLAINER_META = {
+  id: 'smartphone-microchip-3d',
+  title: 'How a Smartphone Microchip Works',
+  duration: DUR,
+  events: EVENTS,
+  bgm: 'editorial_pulse',
+};
+
+// Strictly cloned branch-hardware-3d ACES studio lighting rig (+ Layer 10 ACES Filmic)
+const { scene, camera, renderer, sun, hemi, rim } = createPhysicalWorld('noir-maquette', {
+  floor: false, fov: 32, fogDensity: 0, exposure: 1.06, shadowSpan: 9
+});
+renderer.toneMapping = T.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.06;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+const V = (x, y, z) => new T.Vector3(x, y, z);
+const PI = Math.PI;
+const cyan = '#30D7F4';
+const yellow = '#FBEC65';
+const deepTeal = '#11677c';
+
+camera.near = 0.25;
+sun.position.set(-6, 13, 7);
+sun.color.set('#fff3e0');
+sun.intensity = 2.32;
+sun.shadow.normalBias = 0.008;
+sun.shadow.bias = -0.00012;
+sun.shadow.mapSize.set(2048, 2048);
+rim.color.set('#ccebff');
+rim.position.set(3.4, 5.2, -9);
+rim.intensity = 1.85;
+hemi.color.set('#f4f9ff');
+hemi.groundColor.set('#c9bba8');
+hemi.intensity = 0.56;
+const accent = new T.PointLight(0xffb52d, 0, 5.0);
+scene.add(accent);
+const cyanAccent = new T.PointLight(0x30d7f4, 0, 4.8);
+scene.add(cyanAccent);
+
+function surface(w, h, paint, isLinear = false) {
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  paint(c.getContext('2d'), w, h);
+  const tex = new T.CanvasTexture(c);
+  tex.colorSpace = isLinear ? T.NoColorSpace : T.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return tex;
+}
+
+// Layer 4: High-contrast Equirectangular Studio HDRI processed via PMREMGenerator
+// Long bright softbox panels + razor-dark negative-fill gaps for moving bevel highlights
+const studioRaw = surface(1024, 512, (g, w, h) => {
+  g.fillStyle = '#202226'; g.fillRect(0, 0, w, h);
+  // Deep negative-fill equator band creates dramatic dark/bright contrast on machined bevels
+  g.fillStyle = '#07080a'; g.fillRect(0, 210, w, 128);
+  const gradSoftbox = (x, y, a, b, c1, c2) => {
+    const gr = g.createLinearGradient(x, y, x, y + b);
+    gr.addColorStop(0, c2); gr.addColorStop(0.5, c1); gr.addColorStop(1, c2);
+    g.fillStyle = gr; g.fillRect(x, y, a, b);
+  };
+  gradSoftbox(0, 12, 1024, 62, '#dcdbd2', '#8f9296');
+  gradSoftbox(42, 84, 240, 110, '#fffaf0', '#ffdcb4');      // Warm key softbox
+  gradSoftbox(326, 118, 52, 192, '#e2f4ff', '#6cb8e8');     // Cool cyan-blue vertical strip
+  gradSoftbox(418, 92, 324, 82, '#ffffff', '#cfd6dc');      // Overhead razor strip
+  gradSoftbox(758, 148, 34, 140, '#ffffff', '#9dd8ff');     // Thin edge kicker
+  gradSoftbox(816, 110, 156, 98, '#c2d8eb', '#5e768e');     // Cool fill card
+  gradSoftbox(64, 350, 840, 48, '#9c8c78', '#423c34');      // Warm concrete bounce card
+});
+studioRaw.mapping = T.EquirectangularReflectionMapping;
+const pmrem = new T.PMREMGenerator(renderer);
+pmrem.compileEquirectangularShader();
+scene.environment = pmrem.fromEquirectangular(studioRaw).texture;
+scene.environmentIntensity = 0.88;
+
+// Fine studio charcoal sweep (dark shots) & concrete tile color/bump/roughness maps (Layers 1 & 5)
+function finish(daylight) {
+  const n = 512;
+  return surface(n, n, g => {
+    const pixels = g.createImageData(n, n), rng = createRng(39);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = x / n, v = y / n, edge = Math.sin(u * PI) * Math.sin(v * PI);
+      const cloud = 4.5 * noise2D(u * 6, v * 6) + 3.2 * noise2D(u * 31, v * 31) + 2.6 * noise2D(u * 84, v * 84);
+      const light = 18 * Math.exp(-((u - 0.34) ** 2 * 5 + (v - 0.81) ** 2 * 4));
+      const value = daylight
+        ? clamp(244 + edge * cloud * 2.2 + (rng() - 0.5) * 10, 204, 255)
+        : clamp(29 + light + cloud + (rng() - 0.5) * 3.5, 16, 78);
+      pixels.data.set([value, value, value, 255], 4 * (y * n + x));
+    }
+    g.putImageData(pixels, 0, 0);
+  });
+}
+function concreteReliefMaps() {
+  const n = 512, rng = createRng(107);
+  const bump = surface(n, n, g => {
+    const px = g.createImageData(n, n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = x / n, v = y / n;
+      const aggregate = noise2D(u * 18, v * 18) * 38 + noise2D(u * 54, v * 54) * 24 + noise2D(u * 110, v * 110) * 16;
+      const pit = rng() < 0.012 ? -65 : (rng() - 0.5) * 18;
+      const val = clamp(128 + aggregate + pit, 20, 245);
+      px.data.set([val, val, val, 255], 4 * (y * n + x));
+    }
+    g.putImageData(px, 0, 0);
+  }, true);
+  const rough = surface(n, n, g => {
+    const px = g.createImageData(n, n);
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const u = x / n, v = y / n;
+      // Troweled patches slightly smoother (darker ~155), pores rougher (~235)
+      const patch = noise2D(u * 7, v * 7) * 28 + noise2D(u * 29, v * 29) * 18;
+      const val = clamp(198 + patch + (rng() - 0.5) * 16, 145, 242);
+      px.data.set([val, val, val, 255], 4 * (y * n + x));
+    }
+    g.putImageData(px, 0, 0);
+  }, true);
+  for (const tx of [bump, rough]) {
+    tx.wrapS = tx.wrapT = T.RepeatWrapping;
+    tx.repeat.set(22, 22);
+  }
+  return { bump, rough };
+}
+function brushedRoughMap(seed = 11, lo = 52, hi = 122) {
+  const tex = surface(512, 512, (g, w, h) => {
+    const rng = createRng(seed);
+    g.fillStyle = `rgb(${Math.round((lo + hi) * 0.5)},${Math.round((lo + hi) * 0.5)},${Math.round((lo + hi) * 0.5)})`;
+    g.fillRect(0, 0, w, h);
+    for (let i = 0; i < 1600; i++) {
+      const v = Math.round(lo + rng() * (hi - lo));
+      g.fillStyle = `rgba(${v},${v},${v},${0.22 + rng() * 0.35})`;
+      g.fillRect(0, rng() * h, w, 0.8 + rng() * 1.6);
+    }
+  }, true);
+  tex.wrapS = tex.wrapT = T.RepeatWrapping;
+  return tex;
+}
+const sweep = finish(false);
+const concreteMap = finish(true);
+concreteMap.wrapS = concreteMap.wrapT = T.RepeatWrapping;
+concreteMap.repeat.set(22, 22);
+const { bump: concreteBump, rough: concreteRough } = concreteReliefMaps();
+const metalRough = brushedRoughMap(11, 56, 118);
+const copperRough = brushedRoughMap(29, 44, 108);
+const metalBump = brushedRoughMap(41, 90, 175);
+
+// Exact branch-hardware-3d PBR material family + Layers 2 & 5 (Clearcoat + Roughness/Bump Maps)
+const pbr = (color, metalness = 0.1, roughness = 0.48, extra = {}) =>
+  new T.MeshStandardMaterial({ color, metalness, roughness, ...extra });
+const phys = (color, opts = {}) =>
+  new T.MeshPhysicalMaterial({ color, ...opts });
+
+const metal = phys('#d4d2cd', { metalness: 0.82, roughness: 1.0, roughnessMap: metalRough, bumpMap: metalBump, bumpScale: 0.004, clearcoat: 0.18, clearcoatRoughness: 0.24 });
+const metalMid = phys('#aaa9a3', { metalness: 0.80, roughness: 1.0, roughnessMap: metalRough, bumpMap: metalBump, bumpScale: 0.004 });
+const titanium = phys('#8d8f96', { metalness: 0.84, roughness: 1.0, roughnessMap: metalRough, bumpMap: metalBump, bumpScale: 0.003, clearcoat: 0.22, clearcoatRoughness: 0.22 });
+const tin = phys('#c8ced2', { metalness: 0.88, roughness: 0.22, clearcoat: 0.28, clearcoatRoughness: 0.18 });
+const gunmetal = pbr('#55565b', 0.74, 0.31);
+const black = pbr('#17191b', 0.16, 0.50);
+const resin = pbr('#323336', 0.24, 0.54);
+const backGlass = phys('#262930', { metalness: 0.28, roughness: 0.18, clearcoat: 0.94, clearcoatRoughness: 0.07, envMapIntensity: 1.25 });
+const mask = phys('#12644F', { metalness: 0.16, roughness: 0.44, clearcoat: 0.25, clearcoatRoughness: 0.34 });
+const gold = phys('#ffc666', { metalness: 0.84, roughness: 0.22, clearcoat: 0.24, clearcoatRoughness: 0.18 });
+const copper = phys('#db8651', { metalness: 0.79, roughness: 1.0, roughnessMap: copperRough, bumpMap: metalBump, bumpScale: 0.0045 });
+const copperDeep = phys('#c77b4e', { metalness: 0.78, roughness: 1.0, roughnessMap: copperRough, bumpMap: metalBump, bumpScale: 0.0045 });
+const bronze = pbr('#a75834', 0.72, 0.33);
+const ceramic = phys('#baa284', { metalness: 0.08, roughness: 0.30, clearcoat: 0.78, clearcoatRoughness: 0.12 });
+const rubber = pbr('#222022', 0, 0.78);
+const dieBlack = phys('#242431', { metalness: 0.68, roughness: 0.18, clearcoat: 0.65, clearcoatRoughness: 0.12 });
+const boardEdge = pbr('#455451', 0.38);
+const nickel = phys('#a4aaac', { metalness: 0.74, roughness: 1.0, roughnessMap: metalRough, bumpMap: metalBump, bumpScale: 0.003 });
+const lensGlass = phys('#0c1722', { metalness: 0.90, roughness: 0.05, clearcoat: 1.0, clearcoatRoughness: 0.03, envMapIntensity: 1.5 });
+const lensRing = pbr('#383e48', 0.86, 0.22);
+const glow = (color, power = 1) => pbr(color, 0.33, 0.32, { emissive: color, emissiveIntensity: power, toneMapped: false });
+
+const geometry = new Map();
+function cached(key, build) {
+  if (!geometry.has(key)) geometry.set(key, build());
+  return geometry.get(key);
+}
+function add(parent, obj, x = 0, y = 0, z = 0) {
+  parent.add(obj); obj.position.set(x, y, z); return obj;
+}
+const group = (parent, x = 0, y = 0, z = 0) => add(parent, new T.Group(), x, y, z);
+function mesh(parent, geo, m, x = 0, y = 0, z = 0) {
+  const o = add(parent, new T.Mesh(geo, m), x, y, z);
+  o.castShadow = !m.transparent; o.receiveShadow = true;
+  return o;
+}
+
+// Bevel 12 edges, keeping 6 faces flat even on shallow lids
+function rounded(w, h, d, r) {
+  return cached([w, h, d, r].join('/'), () => {
+    const geo = new T.BoxGeometry(w, h, d, 5, 5, 5);
+    const { position, normal } = geo.attributes;
+    const half = V(w / 2, h / 2, d / 2);
+    for (let i = 0; i < position.count; i++) {
+      const v = new T.Vector3().fromBufferAttribute(position, i);
+      const n = V(0, 0, 0);
+      for (const k of ['x', 'y', 'z']) {
+        const sign = Math.sign(v[k]);
+        const step = Math.round(Math.abs(v[k]) / half[k] * 5);
+        n[k] = sign * (step - 1) / 4;
+        v[k] = sign * (half[k] - r);
+      }
+      n.normalize(); v.addScaledVector(n, r);
+      position.setXYZ(i, v.x, v.y, v.z); normal.setXYZ(i, n.x, n.y, n.z);
+    }
+    return geo;
+  });
+}
+
+// Rounded extruded plate (for smartphone titanium chassis, glass & battery)
+function roundedSlab(w, h, d, cornerR, bevel = 0.04) {
+  return cached(`slab/${w}/${h}/${d}/${cornerR}/${bevel}`, () => {
+    const s = new T.Shape();
+    const hw = w / 2 - bevel, hd = d / 2 - bevel, r = Math.max(0.01, cornerR - bevel);
+    s.moveTo(-hw + r, -hd);
+    s.lineTo(hw - r, -hd);
+    s.quadraticCurveTo(hw, -hd, hw, -hd + r);
+    s.lineTo(hw, hd - r);
+    s.quadraticCurveTo(hw, hd, hw - r, hd);
+    s.lineTo(-hw + r, hd);
+    s.quadraticCurveTo(-hw, hd, -hw, hd - r);
+    s.lineTo(-hw, -hd + r);
+    s.quadraticCurveTo(-hw, -hd, -hw + r, -hd);
+    return new T.ExtrudeGeometry(s, {
+      depth: Math.max(0.005, h - bevel * 2),
+      bevelThickness: bevel,
+      bevelSize: bevel,
+      bevelSegments: 4,
+      curveSegments: 16,
+    }).rotateX(-PI / 2).translate(0, bevel - h / 2, 0);
+  });
+}
+
+const cube = new T.BoxGeometry();
+function box(p, m, x, y, z, w, h, d, r = 0) {
+  const obj = mesh(p, r ? rounded(w, h, d, Math.min(r, w / 2, h / 2, d / 2)) : cube, m, x, y, z);
+  if (!r) obj.scale.set(w, h, d);
+  return obj;
+}
+function cyl(p, m, x, y, z, r, h, sides = 32) {
+  const obj = mesh(p, cached('c' + sides, () => new T.CylinderGeometry(1, 1, 1, sides)), m, x, y, z);
+  obj.scale.set(r, h, r); return obj;
+}
+function ring(p, m, x, y, z, r, wire) {
+  const o = mesh(p, cached('o' + r + '/' + wire, () => new T.TorusGeometry(r, wire, 8, 40)), m, x, y, z);
+  o.rotation.x = PI / 2; return o;
+}
+function top(p, m, x, y, z, w, d) {
+  const o = mesh(p, cached('plane', () => new T.PlaneGeometry()), m, x, y, z);
+  o.rotation.x = -PI / 2; o.scale.set(w, d, 1); o.castShadow = false; return o;
+}
+
+// Automatic InstancedMesh batcher for high-density pins, solder balls & SMDs
+function batch(p) {
+  const sets = new Map();
+  for (const obj of p.children) {
+    if (!obj.isMesh || obj.material.transparent || obj.isInstancedMesh) continue;
+    const key = obj.geometry.id + '/' + obj.material.id;
+    if (!sets.has(key)) sets.set(key, []);
+    sets.get(key).push(obj);
+  }
+  for (const list of sets.values()) {
+    if (list.length < 3) continue;
+    const a = list[0], inst = new T.InstancedMesh(a.geometry, a.material, list.length);
+    inst.castShadow = a.castShadow; inst.receiveShadow = true;
+    list.forEach((obj, i) => { obj.updateMatrix(); inst.setMatrixAt(i, obj.matrix); p.remove(obj); });
+    p.add(inst);
+  }
+}
+
+const haloTex = surface(128, 128, g => {
+  const r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  for (const [p, a] of [[0, 1], [0.18, 0.62], [0.4, 0.22], [0.72, 0.047], [1, 0]])
+    r.addColorStop(p, 'rgba(255,255,255,' + a + ')');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+});
+function halo(p, color, x, y, z, size) {
+  const o = add(p, new T.Sprite(new T.SpriteMaterial({
+    map: haloTex, color, transparent: true,
+    depthWrite: false, blending: T.AdditiveBlending, toneMapped: false
+  })), x, y, z);
+  o.scale.setScalar(size);
+  return o;
+}
+function shadow(p, x, y, z, w, d, alpha = 0.74) {
+  return top(p, new T.MeshBasicMaterial({
+    map: haloTex, color: 0, opacity: alpha, transparent: true, depthWrite: false
+  }), x, y, z, w, d);
+}
+function screw(p, x, y, z, r = 0.135) {
+  cyl(p, gunmetal, x, y, z, r * 1.32, 0.034);
+  cyl(p, tin, x, y + 0.032, z, r, 0.052);
+  for (const a of [0.47, 2.04]) box(p, black, x, y + 0.06, z, r * 1.36, 0.006, r * 0.27).rotation.y = a;
+}
+function marking(p, lines, x, y, z, w, d, color = '#d8dcd8') {
+  const map = surface(512, 128, (g, W, H) => {
+    g.fillStyle = color;
+    g.font = 'bold 46px Menlo, monospace';
+    lines.forEach((line, i) => g.fillText(line, 4, 49 + i * 61, W - 8));
+  });
+  return top(p, new T.MeshBasicMaterial({ map, transparent: true, depthWrite: false, opacity: 0.78 }), x, y, z, w, d);
+}
+
+// Etched PCB signal bundles with jogged corners, plated vias, silkscreen + real bump/roughness maps
+function pcb(color, track, seed) {
+  const cDiff = document.createElement('canvas'); cDiff.width = cDiff.height = 1024;
+  const cBump = document.createElement('canvas'); cBump.width = cBump.height = 1024;
+  const cRough = document.createElement('canvas'); cRough.width = cRough.height = 1024;
+  const g = cDiff.getContext('2d'), gb = cBump.getContext('2d'), gr = cRough.getContext('2d');
+  const w = 1024, h = 1024, rng = createRng(seed);
+
+  g.fillStyle = color; g.fillRect(0, 0, w, h);
+  gb.fillStyle = '#585858'; gb.fillRect(0, 0, w, h);    // Matte mask valley
+  gr.fillStyle = '#c8c8c8'; gr.fillRect(0, 0, w, h);    // Matte mask rough (~0.78)
+
+  for (let j = 0; j < 96; j++) {
+    const tx = rng() * w, ty = rng() * h, rot = Math.floor(rng() * 4) * PI / 2;
+    const length = (rng() * 335 + 50) * (2 / 3), run = (35 + rng() * 100) * (2 / 3);
+    for (const ctx of [g, gb, gr]) { ctx.save(); ctx.translate(tx, ty); ctx.rotate(rot); }
+    for (let i = 0; i < 8; i++) {
+      const y = i * 5, x = length - i * 1.4, end = x + run + 25 + rng() * 52;
+      const drawPath = (ctx) => {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(x, y); ctx.lineTo(x + run, y + run); ctx.lineTo(end, y + run);
+      };
+      drawPath(g); g.strokeStyle = '#122725'; g.lineWidth = 3; g.stroke();
+      g.strokeStyle = track; g.lineWidth = 1.6; g.stroke();
+      drawPath(gb); gb.strokeStyle = '#dcdcdc'; gb.lineWidth = 2.6; gb.stroke();   // Raised copper trace
+      drawPath(gr); gr.strokeStyle = '#585858'; gr.lineWidth = 2.4; gr.stroke();   // Glossier trace
+
+      g.beginPath(); g.arc(end, y + run, 2.5, 0, TAU); g.fillStyle = '#191e1c'; g.fill();
+      g.strokeStyle = '#ad9c79'; g.lineWidth = 1.2; g.stroke();
+      gb.beginPath(); gb.arc(end, y + run, 2.6, 0, TAU); gb.fillStyle = '#181818'; gb.fill(); // Via crater
+      gb.strokeStyle = '#efefef'; gb.lineWidth = 1.1; gb.stroke();
+    }
+    for (const ctx of [g, gb, gr]) ctx.restore();
+  }
+  g.font = 'bold 8px Menlo, monospace';
+  for (let i = 0; i < 194; i++) {
+    const x = rng() * w, y = rng() * h;
+    g.strokeStyle = '#e3e2cc'; g.lineWidth = 1.2; g.strokeRect(x, y, 33, 14);
+    for (let j = 0; j < 3; j++) {
+      g.fillStyle = '#c6ba9f'; g.fillRect(x + 3 + j * 10, y + 3, 5.5, 8);
+      gb.fillStyle = '#f2f2f2'; gb.fillRect(x + 3 + j * 10, y + 3, 5.5, 8);
+      gr.fillStyle = '#404040'; gr.fillRect(x + 3 + j * 10, y + 3, 5.5, 8);
+    }
+    g.fillStyle = '#d7d9cc'; g.fillText((i % 2 ? 'C' : 'R') + (120 + i), x, y - 3);
+  }
+  g.strokeStyle = '#d0cdbc'; g.lineWidth = 1.5; g.strokeRect(8, 8, w - 16, h - 16);
+
+  const map = new T.CanvasTexture(cDiff); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
+  const bumpMap = new T.CanvasTexture(cBump); bumpMap.colorSpace = T.NoColorSpace; bumpMap.anisotropy = 8;
+  const roughnessMap = new T.CanvasTexture(cRough); roughnessMap.colorSpace = T.NoColorSpace; roughnessMap.anisotropy = 8;
+  return phys('#ffffff', {
+    metalness: 0.28, roughness: 1.0, map, bumpMap, bumpScale: 0.022, roughnessMap,
+    clearcoat: 0.24, clearcoatRoughness: 0.36
+  });
+}
+const graphite = pcb('#58615E', '#899994', 470);
+const graphiteDark = pcb('#455451', '#7d928c', 312);
+const emerald = pcb('#12644F', '#4a9e7f', 135);
+
+// Layer 3: Subtle instanced ambient occlusion base pads under SMDs & IC chip packages
+const aoPadMat = new T.MeshBasicMaterial({
+  map: haloTex, color: 0x050708, opacity: 0.56, transparent: true, depthWrite: false
+});
+function smd(p, x, y, z, a = 1, body = ceramic) {
+  box(p, tin, x, y + 0.037 * a, z, 0.227 * a, 0.071 * a, 0.107 * a);
+  box(p, body, x, y + 0.044 * a, z, 0.144 * a, 0.083 * a, 0.112 * a);
+}
+function ic(p, x, y, z, s) {
+  top(p, aoPadMat, x, y + 0.004, z, s * 1.48, s * 1.48);
+  box(p, black, x, y + 0.08, z, s, 0.15, s, 0.033);
+  cyl(p, resin, x - s * 0.34, y + 0.16, z + s * 0.34, 0.04, 0.014, 12);
+  for (let i = -4; i <= 4; i++) for (const j of [-1, 1]) {
+    box(p, tin, x + i * s * 0.1, y + 0.043, z + j * s * 0.52, 0.04, 0.062, s * 0.19);
+    box(p, tin, x + j * s * 0.52, y + 0.043, z + i * s * 0.1, s * 0.19, 0.062, 0.04);
+  }
+}
+function capacitor(p, x, z, m) {
+  box(p, black, x, 0.04, z, 0.4, 0.08, 0.4);
+  cyl(p, m, x, 0.28, z, 0.198, 0.48);
+  cyl(p, m === tin ? metal : m, x, 0.526, z, 0.172, 0.022);
+  if (m === tin) box(p, gunmetal, x, 0.54, z, 0.2, 0.004, 0.044);
+}
+function traceGeometry(points, width, height, bevel) {
+  const path = points.map(v => new T.Vector2(v.x, -v.z));
+  const perp = path.slice(1).map((v, i) => {
+    const d = v.clone().sub(path[i]).normalize();
+    return new T.Vector2(d.y, -d.x);
+  });
+  function edge(sign) {
+    return path.map((v, i) => {
+      const a = perp[Math.max(0, i - 1)], b = perp[Math.min(i, perp.length - 1)];
+      const m = a.clone().add(b).normalize();
+      return v.clone().addScaledVector(m, sign * (width / 2 - bevel) / m.dot(a));
+    });
+  }
+  const profile = new T.Shape([...edge(1), ...edge(-1).reverse()]);
+  return new T.ExtrudeGeometry(profile, {
+    depth: height - 2 * bevel, bevelSegments: 2, bevelSize: bevel, bevelThickness: bevel
+  }).rotateX(-PI / 2).translate(0, bevel - height / 2, 0);
+}
+function lid(p, w, d, titleText = 'MOBILE SoC · 4nm') {
+  box(p, black, 0, 0.025, 0, w, 0.05, d, 0.023);
+  box(p, metal, 0, 0.104, 0, w - 0.02, 0.147, d - 0.02, 0.067);
+  box(p, gunmetal, 0, 0.171, 0, w - 0.192, 0.033, d - 0.192, 0.016);
+  box(p, metal, 0, 0.207, 0, w - 0.24, 0.11, d - 0.24, 0.049);
+  for (const j of [-1, 1]) for (const k of [-1, 1])
+    box(p, metal, j * (w * 0.5 - 0.18), 0.065, k * d * 0.5, 0.29, 0.115, 0.16, 0.035);
+  const rng = createRng(93);
+  const etch = surface(512, 512, g => {
+    g.fillStyle = '#393637'; g.beginPath(); g.moveTo(25, 490); g.lineTo(25, 463); g.lineTo(52, 490); g.fill();
+    for (let i = 0; i < 18; i++) for (let j = 0; j < 18; j++) if (rng() < 0.51 || i === 0 || j === 17)
+      g.fillRect(417 + i * 3, 403 + j * 3, 3, 3);
+    for (let i = 0; i < 84; i++) g.fillRect(57 + i * 2, 425, 1 + rng(), 18);
+    g.font = 'bold 23px Arial'; g.fillText(titleText, 60, 99);
+    g.font = '17px Menlo, monospace';
+    g.fillText('8-CORE   3.40 GHz', 61, 134);
+    g.fillText('4nm FINFET · 19B Tr', 61, 161);
+    g.fillText('A26-M1043X', 58, 466);
+    for (let j = 0; j < 510; j++) {
+      g.fillStyle = j % 2 ? '#28231d10' : '#fffef114';
+      g.fillRect(2 + rng() * 96, j, 305 + rng() * 99, 0.72);
+    }
+  });
+  top(p, new T.MeshBasicMaterial({ map: etch, transparent: true, depthWrite: false, opacity: 0.74 }),
+    0, 0.264, 0, w - 0.3, d - 0.3);
+}
+
+// Orbit around a real target. Shorter dimension sets magnification in both aspects.
+function frame(target, az, el, span, cx = 0.5, cy = 0.5) {
+  const dist = span / (2 * Math.tan(camera.fov * PI / 360) * Math.min(1, st.W / st.H));
+  camera.position.set(
+    Math.sin(az) * Math.cos(el),
+    Math.sin(el),
+    Math.cos(az) * Math.cos(el)
+  ).multiplyScalar(dist).add(target);
+  camera.lookAt(target);
+  camera.setViewOffset(st.W, st.H, (0.5 - cx) * st.W, (0.5 - cy) * st.H, st.W, st.H);
+  camera.updateMatrixWorld();
+}
+
+const tags = [];
+function label(text, anchor, side, y, alpha, color = cyan, alignX, via) {
+  if (alpha > 0.01) tags.push({ text, anchor, side, y, alpha, color, alignX, via });
+}
+
+// Original vivid smartphone OLED wallpaper + clean app UI
+function phoneScreenArt(g, w, h) {
+  const rng = createRng(217);
+  const ramp = g.createLinearGradient(0, 0, 0, h);
+  for (const [v, c] of [
+    [0, '#103572'], [0.24, '#3ab8da'], [0.44, '#ffa56e'], [0.58, '#ffe49c'],
+    [0.64, '#f0b880'], [0.74, '#369ca8'], [1, '#0c2740']
+  ]) ramp.addColorStop(v, c);
+  g.fillStyle = ramp; g.fillRect(0, 0, w, h);
+
+  // Soft horizon clouds
+  for (let i = 0; i < 24; i++) {
+    const x = rng() * w, y = 130 + rng() * 340;
+    for (let j = 0; j < 18; j++) {
+      const r = 10 + rng() * 26;
+      g.fillStyle = 'rgba(255,244,218,0.14)';
+      g.beginPath(); g.ellipse(x + (rng() - 0.5) * 140, y - rng() * r, r * 2.2, r * 0.55, 0, 0, TAU); g.fill();
+    }
+  }
+  // Glowing sun
+  g.save();
+  g.shadowColor = '#ffd060'; g.shadowBlur = 68;
+  g.fillStyle = '#fff6c8';
+  g.beginPath(); g.arc(w * 0.54, h * 0.43, 86, 0, TAU); g.fill();
+  g.restore();
+
+  // Layered mountains
+  function ridge(base, amp, col, seedOffset) {
+    g.beginPath(); g.moveTo(0, h); g.lineTo(0, base);
+    for (let x = 0; x <= w; x += 6) {
+      const y = base - Math.abs(x - w * 0.52) * 0.24 - amp * (0.42 * Math.sin(x * 0.017 + seedOffset) + 0.2 * Math.cos(x * 0.043));
+      g.lineTo(x, y);
+    }
+    g.lineTo(w, h); g.closePath(); g.fillStyle = col; g.fill();
+  }
+  ridge(h * 0.56, 120, '#b96f73', 0.4);
+  ridge(h * 0.62, 92, '#5c4b7d', 1.8);
+  ridge(h * 0.69, 76, '#1f4b64', 3.1);
+
+  // Shimmering water lines
+  for (let j = 0; j < 260; j++) {
+    const y = h * 0.68 + rng() * (h * 0.32);
+    g.fillStyle = j % 2 ? 'rgba(246,178,145,0.28)' : 'rgba(130,218,240,0.22)';
+    g.fillRect(rng() * w, y, 16 + rng() * 96, 1.5 + rng() * 2.5);
+  }
+
+  // Clock + status bar
+  g.fillStyle = 'rgba(255,255,255,0.94)';
+  g.font = 'bold 28px "Trebuchet MS", Arial, sans-serif';
+  g.textAlign = 'left'; g.fillText('09:41', 42, 62);
+  g.textAlign = 'right'; g.fillText('5G  100%', w - 42, 62);
+  g.textAlign = 'center';
+  g.font = '600 138px "Trebuchet MS", Arial, sans-serif';
+  g.fillText('09:41', w / 2, 275);
+  g.font = '500 32px "Trebuchet MS", Arial, sans-serif';
+  g.fillStyle = 'rgba(255,255,255,0.88)';
+  g.fillText('PLAYING · 4K HDR', w / 2, 330);
+
+  // Subtle rounded glass video player card
+  const cx = 62, cy = h * 0.72, cw = w - 124, ch = 152;
+  g.fillStyle = 'rgba(18,24,34,0.58)';
+  g.beginPath(); g.roundRect(cx, cy, cw, ch, 26); g.fill();
+  g.strokeStyle = 'rgba(255,255,255,0.22)'; g.lineWidth = 2; g.stroke();
+  // Play button circle
+  g.fillStyle = '#30D7F4';
+  g.beginPath(); g.arc(cx + 76, cy + ch / 2, 38, 0, TAU); g.fill();
+  g.fillStyle = '#091522';
+  g.beginPath(); g.moveTo(cx + 66, cy + ch / 2 - 17); g.lineTo(cx + 96, cy + ch / 2); g.lineTo(cx + 66, cy + ch / 2 + 17); g.closePath(); g.fill();
+  g.fillStyle = '#ffffff'; g.textAlign = 'left';
+  g.font = 'bold 28px "Trebuchet MS", Arial, sans-serif';
+  g.fillText('Instant Launch', cx + 136, cy + 66);
+  g.fillStyle = 'rgba(255,255,255,0.72)';
+  g.font = '22px "Trebuchet MS", Arial, sans-serif';
+  g.fillText('Silicon SoC · < 12 ms', cx + 136, cy + 104);
+
+  // Dock icons row
+  const colors = ['#30D7F4', '#FBEC65', '#85E9D4', '#FF8174'];
+  colors.forEach((c, i) => {
+    const ix = w * 0.5 + (i - 1.5) * 126;
+    g.fillStyle = c;
+    g.beginPath(); g.roundRect(ix - 38, h - 140, 76, 76, 20); g.fill();
+    g.fillStyle = 'rgba(10,16,24,0.32)';
+    g.beginPath(); g.arc(ix, h - 102, 16, 0, TAU); g.fill();
+  });
+  // Dynamic island
+  g.fillStyle = '#0c0d10';
+  g.beginPath(); g.roundRect(w / 2 - 96, 30, 192, 42, 21); g.fill();
+}
+
+// Reusable high-detail Smartphone assembly (used in Beat 1 Hook & Beat 6 Reassemble)
+function buildSmartphone(parent) {
+  const frameG = group(parent); // chassis + internals
+  const backShell = group(parent);
+  const displayG = group(parent);
+  const screenMat = new T.MeshBasicMaterial({ map: surface(640, 1344, phoneScreenArt), toneMapped: false });
+
+  const PW = 3.25, PD = 6.72, CR = 0.50;
+
+  // --- Display glass assembly (faces +Y in local frame) ---
+  mesh(displayG, roundedSlab(PW - 0.06, 0.11, PD - 0.06, CR - 0.03, 0.025), gunmetal, 0, 0, 0);
+  mesh(displayG, roundedSlab(PW - 0.14, 0.04, PD - 0.14, CR - 0.06, 0.01), black, 0, 0.065, 0);
+  const screenMesh = top(displayG, screenMat, 0, 0.090, 0, PW - 0.30, PD - 0.30);
+  // Layer 2 & 6: Glossy clearcoat smartphone glass + crisp diagonal mirror reflection softbox streak
+  const coverGlass = phys('#404652', {
+    metalness: 0.14, roughness: 0.04, clearcoat: 1.0, clearcoatRoughness: 0.03,
+    reflectivity: 1.0, ior: 1.52, envMapIntensity: 1.65,
+    transparent: true, opacity: 0.17, depthWrite: false
+  });
+  top(displayG, coverGlass, 0, 0.096, 0, PW - 0.22, PD - 0.22);
+  const screenSheenTex = surface(512, 1024, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.save();
+    g.translate(w * 0.5, h * 0.5); g.rotate(-0.42); g.translate(-w * 0.5, -h * 0.5);
+    const gr = g.createLinearGradient(0, -100, w, -100);
+    gr.addColorStop(0.0, 'rgba(220,245,255,0)');
+    gr.addColorStop(0.22, 'rgba(225,248,255,0.16)');
+    gr.addColorStop(0.28, 'rgba(255,255,255,0.28)');
+    gr.addColorStop(0.36, 'rgba(220,245,255,0.06)');
+    gr.addColorStop(0.55, 'rgba(255,255,255,0)');
+    gr.addColorStop(0.68, 'rgba(210,240,255,0.12)');
+    gr.addColorStop(0.76, 'rgba(210,240,255,0)');
+    g.fillStyle = gr; g.fillRect(-300, -300, w + 600, h + 600);
+    g.restore();
+  });
+  const screenSheen = top(displayG, new T.MeshBasicMaterial({
+    map: screenSheenTex, transparent: true, opacity: 0.72, depthWrite: false, blending: T.AdditiveBlending
+  }), 0, 0.099, 0, PW - 0.24, PD - 0.24);
+
+  // Touch ripple rings on illuminated screen (animated in Beat 1)
+  const rippleOuter = ring(displayG, glow(cyan, 1.35), 0.12, 0.104, 1.55, 0.35, 0.022);
+  const rippleInner = ring(displayG, glow('#ffffff', 1.25), 0.12, 0.106, 1.55, 0.16, 0.016);
+  const rippleGlow = halo(displayG, cyan, 0.12, 0.14, 1.55, 0.9);
+  rippleOuter.material.transparent = true;
+  rippleInner.material.transparent = true;
+
+  // --- Machined Titanium Mid-Frame + Dense Smartphone Motherboard ---
+  mesh(frameG, roundedSlab(PW, 0.28, PD, CR, 0.05), titanium, 0, 0, 0);
+  // Dark recessed inner bay
+  mesh(frameG, roundedSlab(PW - 0.24, 0.16, PD - 0.24, CR - 0.10, 0.03), black, 0, 0.08, 0);
+  // Side buttons & bottom USB-C / speaker grille
+  box(frameG, nickel, PW / 2 + 0.02, 0, -1.15, 0.06, 0.10, 0.68, 0.016);
+  box(frameG, nickel, -PW / 2 - 0.02, 0, -1.55, 0.06, 0.10, 0.46, 0.016);
+  box(frameG, nickel, -PW / 2 - 0.02, 0, -0.82, 0.06, 0.10, 0.46, 0.016);
+  box(frameG, black, 0, 0, PD / 2 + 0.005, 0.48, 0.11, 0.05, 0.02);
+  for (let i = -3; i <= 3; i++) {
+    if (i === 0) continue;
+    cyl(frameG, black, 0.68 + i * 0.075, 0, PD / 2 + 0.005, 0.022, 0.04, 10).rotation.x = PI / 2;
+  }
+
+  // Internal dense smartphone motherboard (mounted on inner bay)
+  // Upper L-shaped logic board (emerald/graphite multilayer PCB)
+  box(frameG, boardEdge, -0.14, 0.16, -1.50, 2.52, 0.09, 2.56, 0.03);
+  top(frameG, emerald, -0.14, 0.207, -1.50, 2.50, 2.54);
+  // Right vertical logic strip
+  box(frameG, boardEdge, 0.90, 0.16, 0.20, 0.68, 0.09, 2.15, 0.025);
+  top(frameG, graphiteDark, 0.90, 0.207, 0.20, 0.66, 2.13);
+
+  // Flagship SoC Processor chip centered on upper logic board
+  const socG = group(frameG, 0.18, 0.21, -1.35);
+  box(socG, black, 0, 0.04, 0, 0.92, 0.08, 0.92, 0.025);
+  box(socG, metal, 0, 0.095, 0, 0.78, 0.05, 0.78, 0.02);
+  marking(socG, ['SoC', '4nm'], 0.02, 0.123, 0.03, 0.62, 0.28, '#2d2d2d');
+  // Small glowing yellow PMIC capacitors around SoC
+  const smPhases = [];
+  for (let i = 0; i < 4; i++) {
+    const pm = pbr('#686769', 0.32, 0.45, { toneMapped: false, envMapIntensity: 0.36 });
+    box(frameG, pm, -0.46 + i * 0.24, 0.245, -0.76, 0.16, 0.08, 0.16, 0.02);
+    smPhases.push(pm);
+  }
+  // Copper vapor-chamber heat spreader & pipe running beside SoC
+  box(frameG, copperDeep, -0.20, 0.215, -0.44, 1.56, 0.032, 0.22, 0.012);
+  box(frameG, copper, 0.50, 0.215, -1.96, 0.52, 0.03, 0.32, 0.012);
+
+  // Triple rear camera module array (top-left corner of logic board)
+  box(frameG, gunmetal, -0.84, 0.24, -2.14, 1.12, 0.16, 1.32, 0.05);
+  for (const [cx, cz, cr] of [[-1.08, -2.44, 0.26], [-1.08, -1.84, 0.24], [-0.56, -2.14, 0.21]]) {
+    cyl(frameG, lensRing, cx, 0.33, cz, cr, 0.09, 28);
+    cyl(frameG, lensGlass, cx, 0.375, cz, cr * 0.72, 0.02, 28);
+    ring(frameG, nickel, cx, 0.382, cz, cr * 0.84, 0.014);
+  }
+
+  // Secondary ICs, EMI shields, flex ribbons & dense instanced SMDs
+  ic(frameG, 0.20, 0.21, -2.26, 0.48);
+  ic(frameG, 0.90, 0.21, 0.10, 0.42);
+  box(frameG, nickel, 0.88, 0.245, -0.68, 0.54, 0.075, 0.74, 0.02);
+  box(frameG, bronze, 0.58, 0.225, 0.62, 0.22, 0.024, 1.32);
+  box(frameG, bronze, -0.84, 0.225, -0.60, 0.18, 0.024, 0.92);
+  const rng = createRng(511);
+  for (let i = 0; i < 20; i++) {
+    smd(frameG, -0.68 + rng() * 1.48, 0.21, -2.55 + rng() * 2.15, 0.52, i % 3 ? ceramic : black);
+  }
+  for (let i = 0; i < 12; i++) smd(frameG, 0.72 + (i % 2) * 0.26, 0.21, -0.25 + Math.floor(i / 2) * 0.20, 0.48);
+  for (const [sx, sz] of [[-1.25, -2.65], [1.10, -2.65], [1.10, 1.15], [-1.25, 2.72], [1.10, 2.72]]) {
+    screw(frameG, sx, 0.21, sz, 0.068);
+  }
+
+  // Li-ion Pouch Battery occupying lower bay + wireless Qi copper coil ring
+  box(frameG, rubber, -0.34, 0.19, 1.06, 1.98, 0.13, 2.86, 0.06);
+  box(frameG, gunmetal, -0.34, 0.26, 1.06, 1.88, 0.02, 2.72, 0.02);
+  marking(frameG, ['Li-ion  3.85V', '18.2 Wh  4720mAh'], -0.34, 0.273, 0.96, 1.56, 0.52, '#c8ccd0');
+  // Copper wireless charging coil rings embedded cleanly on battery face
+  for (let r = 0; r < 5; r++) {
+    ring(frameG, copper, -0.34, 0.275, 1.72, 0.36 + r * 0.052, 0.014);
+  }
+  // Taptic vibration engine & bottom USB-C daughterboard
+  box(frameG, graphite, 0.0, 0.16, 2.78, 2.66, 0.08, 0.72, 0.03);
+  box(frameG, nickel, -0.62, 0.22, 2.80, 0.96, 0.07, 0.46, 0.02);
+  box(frameG, gunmetal, 0.76, 0.22, 2.80, 0.86, 0.07, 0.46, 0.02);
+  batch(frameG);
+
+  // --- Liftable Back Titanium/Glass Shell (faces +Y when lifted above frameG) ---
+  mesh(backShell, roundedSlab(PW, 0.11, PD, CR, 0.035), backGlass, 0, 0, 0);
+  // Machined metallic perimeter rim
+  mesh(backShell, roundedSlab(PW + 0.02, 0.05, PD + 0.02, CR + 0.01, 0.02), titanium, 0, -0.04, 0);
+  // Raised brushed titanium camera island + triple sapphire lenses
+  mesh(backShell, roundedSlab(1.28, 0.10, 1.48, 0.24, 0.03), gunmetal, -0.78, 0.08, -2.08);
+  for (const [cx, cz, cr] of [[-1.06, -2.40, 0.25], [-1.06, -1.78, 0.23], [-0.50, -2.09, 0.20]]) {
+    cyl(backShell, lensRing, cx, 0.15, cz, cr, 0.08, 28);
+    cyl(backShell, lensGlass, cx, 0.192, cz, cr * 0.76, 0.018, 28);
+    ring(backShell, nickel, cx, 0.20, cz, cr * 0.85, 0.014);
+  }
+  // Tiny flash LED + LiDAR dot
+  cyl(backShell, pbr('#fff4cc', 0.1, 0.2, { emissive: '#ffdf88', emissiveIntensity: 0.35 }), -0.50, 0.14, -2.50, 0.07, 0.03, 16);
+  cyl(backShell, black, -0.50, 0.14, -1.68, 0.065, 0.03, 16);
+  // Clean geometric mark on rear glass
+  ring(backShell, pbr('#646a74', 0.65, 0.28), 0, 0.062, 0.35, 0.42, 0.022);
+  batch(backShell);
+
+  return { frameG, backShell, displayG, screenMat, rippleOuter, rippleInner, rippleGlow, smPhases };
+}
+
+// Reusable daylight concrete worktop (+ Layers 1 & 5 concrete bump/roughness relief!)
+function addConcreteBench(p) {
+  const stone = phys('#BEBFBA', {
+    map: concreteMap,
+    bumpMap: concreteBump,
+    bumpScale: 0.036,
+    roughness: 1.0,
+    roughnessMap: concreteRough,
+    metalness: 0.03,
+  });
+  const floor = box(p, stone, 0, -0.58, 0, 380, 0.72, 380);
+  floor.castShadow = false;
+  floor.receiveShadow = true;
+  const groove = pbr('#9fa19c', 0.04, 0.82);
+  box(p, groove, 0, -0.219, 3.8, 64, 0.011, 0.022).castShadow = false;
+  for (let j = -7; j <= 7; j++) {
+    box(p, groove, j * 1.48, -0.219, 9.2, 0.014, 0.011, 11.2).castShadow = false;
+  }
+  return floor;
+}
+
+// =====================================================================
+// BEAT 1 (0–9s): Daylight worktop · Tap ripple -> Back shell lifts off
+// =====================================================================
+function phoneHookShot(p) {
+  addConcreteBench(p);
+  const ph = buildSmartphone(p);
+  const phoneRoot = group(p, 0, 0.02, 0);
+  phoneRoot.add(ph.frameG);
+  phoneRoot.add(ph.displayG);
+  phoneRoot.add(ph.backShell);
+
+  const contact = shadow(p, 0, -0.212, 0, 7.6, 11.4, 0.72);
+  const shellShadow = shadow(p, 0, -0.210, 0, 6.2, 9.8, 0.0);
+
+  return (s, u, P) => {
+    // 0–2.8s: screen faces up, tap ripple at 1.45s
+    // 2.6–4.0s: display hides beneath & flips to reveal rear assembly (smooth hero cut/turn)
+    // 3.4–6.8s: back titanium/glass shell lifts cleanly upward & slightly aside to reveal dense motherboard!
+    const tapT = clamp((s - 1.35) / 1.45, 0, 1);
+    const showRipple = s >= 1.35 && s < 2.95;
+    ph.rippleOuter.visible = ph.rippleInner.visible = ph.rippleGlow.visible = showRipple;
+    if (showRipple) {
+      const rScale = 0.45 + ease(0, 1, tapT) * 3.1;
+      ph.rippleOuter.scale.set(rScale, rScale, 1);
+      ph.rippleOuter.material.opacity = (1 - tapT) * 0.92;
+      ph.rippleInner.scale.set(0.35 + tapT * 1.9, 0.35 + tapT * 1.9, 1);
+      ph.rippleInner.material.opacity = (1 - tapT) * 0.85;
+      ph.rippleGlow.material.opacity = (1 - tapT) * 0.65;
+      ph.rippleGlow.scale.setScalar(0.75 + tapT * 0.85);
+    }
+
+    const reveal = ease(2.85, 3.65, s);
+    const lift = ease(3.35, 6.10, s);
+    // Display stays on bottom (face-down when viewing internals from above)
+    ph.displayG.visible = s < 3.45;
+    ph.displayG.position.y = 0.16 - reveal * 0.30;
+    ph.frameG.position.y = 0.0;
+    ph.backShell.visible = s >= 2.95;
+    ph.backShell.position.set(lift * 2.48, 0.28 + lift * 2.35, -lift * 1.65);
+    ph.backShell.rotation.set(lift * 0.22, -lift * 0.14, -lift * 0.34);
+
+    // Subtle yellow PMIC pulse as motherboard is revealed
+    const pGlow = ease(4.2, 5.4, s);
+    ph.smPhases.forEach((m, i) => {
+      const on = clamp(pGlow - i * 0.12, 0, 1);
+      m.color.set('#686769').lerp(new T.Color('#8f6b12'), on);
+      m.emissive.set('#FBEC65').multiplyScalar(on * 0.65);
+    });
+
+    shellShadow.position.set(lift * 2.65, -0.210, -lift * 1.75);
+    shellShadow.material.opacity = lift * 0.32;
+    contact.scale.set(7.4, 11.4, 1);
+
+    // Tighter hero portrait framing centering both exposed motherboard & lifted shell
+    const orbitAz = lerp(0.18, -0.34, u);
+    const orbitEl = lerp(0.95, 0.66, ease(2.7, 5.6, s));
+    const span = P ? lerp(7.6, 8.85, ease(2.8, 5.4, s)) - 0.55 * ease(5.5, 8.8, s) : lerp(6.6, 8.0, lift);
+    const target = V(lerp(0, 0.68, lift), lerp(0.1, 0.68, lift), lerp(0, -0.45, lift));
+    frame(target, orbitAz, orbitEl, span, 0.5, P ? 0.53 : 0.50);
+
+    label('Motherboard', V(-0.35, 0.24, -1.35), -1, P ? 0.78 : 0.80,
+      ease(4.45, 5.10, s) * (1 - ease(8.45, 8.95, s)), deepTeal);
+  };
+}
+
+// =====================================================================
+// BEAT 2 (9–19s): Cloned branch-hardware-3d Motherboard + Yellow VRMs
+// =====================================================================
+function socket(p, x, z, rows, turn = false) {
+  const part = group(p, x, 0, z), d = rows * 0.325 + 0.09;
+  if (turn) part.rotation.y = PI / 2;
+  box(part, black, 0, 0.093, 0, 0.764, 0.182, d);
+  for (const side of [-1, 0, 1]) box(part, resin, side * 0.346, 0.401, 0, 0.065, 0.541, d);
+  for (let j = 0; j <= rows; j++) {
+    const a = (j - rows * 0.5) * 0.325;
+    box(part, resin, 0, 0.399, a, 0.69, 0.539, 0.061);
+    if (j < rows) for (const k of [-1, 1])
+      box(part, gold, 0.173 * k, 0.342, a + 0.162, 0.058, 0.322, 0.058);
+  }
+  box(part, resin, 0.41, 0.486, 0, 0.124, 0.197, 0.62);
+  batch(part);
+}
+
+function boardShot(p) {
+  box(p, boardEdge, 0, -0.126, 2.42, 16, 0.248, 14.5, 0.04);
+  top(p, graphite, 0, 0, 2.42, 15.98, 14.48);
+  const rng = createRng(374);
+  for (let j = 0; j < 4; j++) {
+    const x = 3.13 + j * 0.613;
+    shadow(p, x, 0.006, 0.68, 1.64, 20);
+    const m = j % 2 ? resin : black;
+    box(p, m, x, 0.12, 0.68, 0.485, 0.24, 9.43);
+    for (const sign of [-1, 1]) {
+      box(p, m, x + sign * 0.155, 0.269, 0.68, 0.145, 0.295, 9.42, 0.022);
+      box(p, tin, x + sign * 0.22, 0.417, 0.68, 0.015, 0.012, 9.32);
+      box(p, j % 2 ? gunmetal : resin, x, 0.35, 0.68 + sign * 4.81, 0.45, 0.66, 0.36, 0.041);
+      for (let i = 0; i < 96; i++) box(p, gold, x + sign * 0.078, 0.247, -3.94 + i * 0.097, 0.052, 0.115, 0.028);
+    }
+    box(p, m, x, 0.32, 1.23, 0.315, 0.15, 0.17);
+  }
+  box(p, gunmetal, -7.94, 0.95, -0.47, 0.089, 1.94, 8.49, 0.023);
+  box(p, nickel, -7.873, 1.897, -0.47, 0.198, 0.041, 8.49);
+  for (let i = 0; i < 5; i++) {
+    const z = -3.67 + i * 1.62, h = [1.56, 1.12, 0.72, 1.42, 0.95][i], w = i % 2 ? 1.51 : 1.79;
+    const x = -7.89 + w / 2;
+    box(p, nickel, x, h / 2, z, w, h, 1.383, 0.04);
+    box(p, gunmetal, x, h + 0.012, z, w - 0.15, 0.027, 1.24);
+    box(p, nickel, x - 0.042, h + 0.023, z, w - 0.15, 0.03, 1.17);
+    for (const k of [-1, 1]) {
+      box(p, gunmetal, x + 0.096, h + 0.042, z + k * 0.33, 0.57, 0.009, 0.103);
+      box(p, nickel, x + 0.046, h + 0.049, z + k * 0.33, 0.403, 0.018, 0.078);
+      box(p, gunmetal, x + w / 2, h * 0.44, z + k * 0.49, 0.028, h * 0.67, 0.12);
+    }
+    for (let j = 0; j < 7; j++) box(p, tin, x + w / 2 + 0.078, 0.067, z - 0.346 + j * 0.114, 0.187, 0.101, 0.043);
+  }
+  socket(p, -3.81, -4.361, 4, true);
+  socket(p, 7.351, -0.48, 12);
+  for (let i = 0; i < 3; i++) {
+    const z = 4.45 + i * 1.44;
+    box(p, black, -1.55, 0.253, z, 8, 0.505, 0.457, 0.034);
+    box(p, tin, -1.55, 0.51, z, 7.93, 0.035, 0.335);
+    box(p, black, -1.55, 0.53, z, 7.76, 0.024, 0.22);
+    for (let j = 0; j < 74; j++) box(p, gold, -5.36 + j * 0.104, 0.545, z, 0.034, 0.011, 0.132);
+    box(p, resin, 2.53, 0.41, z, 0.37, 0.6, 0.56, 0.05);
+  }
+  for (let i = 0; i < 16; i++) {
+    ic(p, 6.27, 0, -3.75 + i * 0.77, 0.5);
+    for (let j = 0; j < 4; j++) smd(p, 6.794, 0, -3.76 + i * 0.77 + j * 0.157, 0.8);
+  }
+  for (const [x, z] of [[1.55, 3.44], [-5.37, -3.73], [3.6, 6.9]]) ic(p, x, 0, z, 1.11);
+  for (const x of [-5.74, 2.27, 7.47]) for (const z of [-4.29, 3.14, 8.3]) screw(p, x, 0, z, 0.18);
+  for (let i = 0; i < 27; i++) {
+    for (const x of [-5.66, -5.388, -5.116, 5.72]) {
+      if (rng() < 0.21) continue;
+      smd(p, x, 0, -2.86 + i * 0.197, 0.65 + rng() * 0.39, i % 3 ? ceramic : black);
+    }
+    for (const z of [-4.488, -4.277]) smd(p, -2.71 + i * 0.196, 0, z, 0.695, i % 2 ? resin : ceramic);
+  }
+  box(p, black, -2.75, 0.174, 3.41, 5.37, 0.332, 1.12, 0.066);
+  box(p, gunmetal, -2.75, 0.369, 3.41, 5.264, 0.117, 1.038, 0.039);
+  for (let j = 0; j < 9; j++) box(p, nickel, -4.83 + j * 0.222, 0.431, 3.41, 0.12, 0.012, 0.98).rotation.y = -0.39;
+  for (const x of [-5.226, -0.276]) screw(p, x, 0.436, 3.41, 0.099);
+  marking(p, ['NVMe SHIELD'], -1.72, 0.433, 3.46, 2.015, 0.458);
+  for (let i = 0; i < 5; i++) capacitor(p, -5.48 + 0.483 * i, 2.51, tin);
+  for (let i = 0; i < 3; i++) capacitor(p, 2.366, -3.25 + i * 0.456, tin);
+  for (let i = 0; i < 18; i++) {
+    smd(p, 2.604, 0, -1.94 + i * 0.208, 1.14, i % 4 ? ceramic : resin);
+    for (const k of [-1, 1]) {
+      box(p, black, -4.77 + 0.14 * k, 0.121, -2.7 + i * 0.278, 0.275, 0.24, 0.272);
+      box(p, gold, -4.77 + 0.14 * k, 0.354, -2.7 + i * 0.278, 0.059, 0.43, 0.059);
+    }
+  }
+  for (let j = 0; j < 2; j++) for (let i = 0; i < 16; i++) smd(p, -2.085 + i * 0.264, 0, 2.55 + 0.189 * j, 0.907);
+
+  // LGA carrier, brushed metal lid, retention bracket & locking rod
+  shadow(p, 0, 0.004, 0, 7.8, 7.8);
+  box(p, black, 0, 0.135, 0, 4.02, 0.26, 4, 0.069);
+  box(p, mask, 0, 0.288, 0, 3.25, 0.15, 3.25, 0.041);
+  for (const k of [-1, 1]) {
+    box(p, gunmetal, k * 1.578, 0.362, 0, 0.075, 0.058, 3.073);
+    for (let j = 0; j < 18; j++) box(p, gold, k * 1.516, 0.372, -1.22 + 0.143 * j, 0.055, 0.019, 0.064);
+  }
+  const cap = group(p, 0, 0.365, 0);
+  lid(cap, 2.97, 2.97, 'MOBILE SoC · 4nm');
+  for (const sign of [-1, 1]) {
+    box(p, tin, sign * 1.77, 0.337, 0, 0.41, 0.15, 3.87, 0.054);
+    box(p, metalMid, 0, 0.357, sign * 1.784, 3.65, 0.19, 0.338, 0.046);
+    for (const j of [-1, 1]) screw(p, 1.753 * j, 0.427, sign * 1.745);
+    cyl(p, gunmetal, sign * 0.94, 0.49, -1.974, 0.11, 0.93).rotation.z = PI / 2;
+    box(p, metalMid, sign * 1.576, 0.435, 0, 0.216, 0.132, 0.94, 0.05);
+  }
+  const rod = new T.CatmullRomCurve3([
+    [1.6, 0.46, -1.9], [2.04, 0.46, -1.89], [2.14, 0.41, -1.65],
+    [2.14, 0.29, 1.34], [2.29, 0.33, 1.61], [2.33, 0.45, 2.12], [2.17, 0.566, 2.22]
+  ].map(v => V(...v)));
+  mesh(p, new T.TubeGeometry(rod, 60, 0.057, 10, false), tin, 0, 0, 0);
+
+  // Two yellow regulator banks lighting up in sequence
+  shadow(p, -3.06, 0.005, 0, 4, 9.7);
+  shadow(p, 0, 0.005, -3.06, 9.7, 4);
+  const phases = [];
+  for (const back of [true, false]) for (let i = 0; i < 6; i++) {
+    const at = (offset) => back ? [i * 0.74 - 2, -offset] : [-offset, i * 0.74 - 1.97];
+    const [x, z] = at(3.02), [a, b] = at(2.378), [c, d] = at(3.73);
+    const m = pbr('#686769', 0.32, 0.46, { toneMapped: false, envMapIntensity: 0.36 });
+    box(p, m, x, 0.288, z, 0.599, 0.558, 0.599, 0.065);
+    box(p, gunmetal, x, 0.06, z, 0.628, 0.097, 0.622, 0.023);
+    for (const k of [-1, 1]) box(p, tin, x + k * 0.243, 0.042, z, 0.119, 0.072, 0.653);
+    box(p, black, c, 0.133, d, 0.52, 0.261, 0.54, 0.028);
+    for (let j = -2; j <= 2; j++) {
+      box(p, tin, c + j * 0.086, 0.052, d, 0.046, 0.082, 0.666);
+      box(p, tin, c, 0.052, d + j * 0.086, 0.666, 0.082, 0.046);
+    }
+    capacitor(p, a, b, m);
+    box(p, m, c, 0.276, d, 0.36, 0.035, 0.321, 0.011);
+    for (let j = -1; j <= 1; j++) {
+      const [e, f] = at(4.111);
+      smd(p, e + (back ? j * 0.214 : 0), 0, f + (back ? 0 : j * 0.214), 0.65, j === 0 ? black : ceramic);
+    }
+    const bloom = halo(p, '#FBEC65', x, 0.6, z, 1.92);
+    phases.push({ m, bloom });
+  }
+  batch(p);
+
+  const cold = new T.Color('#686769'), hot = new T.Color('#9a740c');
+  return (s, u, P) => {
+    // 10s duration (s: 0..10)
+    const power = ease(0.45, 2.2, s) * (1 - ease(6.4, 9.2, s) * 0.58);
+    phases.forEach(({ m, bloom }, i) => {
+      const on = ease(0.18 + i * 0.24, 0.72 + i * 0.24, s) * (1 - 0.60 * ease(6.4, 9.4, s));
+      m.color.copy(cold).lerp(hot, on);
+      m.emissive.set('#FBEC65').multiplyScalar(on * 0.62);
+      bloom.material.opacity = on * 0.20;
+    });
+    accent.position.set(-1.3, 1.1, -2.96); accent.intensity = power * 1.45;
+    const push = ease(4.6, 9.6, s);
+    frame(
+      V(lerp(-0.49, 0, u), 0.14, lerp(0.21, -0.15, u)),
+      lerp(0.42, 0.14, u),
+      lerp(0.60, 0.88, u),
+      P ? 11.1 - 1.55 * u - 2.35 * push : 12.4 - 2.9 * u - 2.5 * push,
+      P ? 0.52 : 0.46 + 0.04 * push,
+      P ? 0.52 : 0.63 - 0.08 * push
+    );
+    label('Power VRMs', V(-0.52, 0.58, -3.02), -1, P ? 0.145 : 0.186,
+      ease(0.75, 1.35, s) * (1 - ease(5.0, 5.7, s)), yellow, P ? undefined : 0.45);
+    label('Processor Chip', V(0.69, 0.64, 0.21), 1, P ? 0.80 : 0.24,
+      ease(3.8, 4.5, s) * (1 - ease(9.35, 9.9, s)), cyan);
+  };
+}
+
+// =====================================================================
+// BEAT 3 (19–29s): Silicon Layers Exploded (Portrait Clearance + Die Dive)
+// =====================================================================
+// Layers 1, 2, 5, 6: Etched silicon lithography with real relief bump, roughness, clearcoat & iridescence!
+const silicon = (() => {
+  const w = 1024, h = 768, rng = createRng(660);
+  const cD = document.createElement('canvas'); cD.width = w; cD.height = h;
+  const cB = document.createElement('canvas'); cB.width = w; cB.height = h;
+  const cR = document.createElement('canvas'); cR.width = w; cR.height = h;
+  const g = cD.getContext('2d'), gb = cB.getContext('2d'), gr = cR.getContext('2d');
+
+  g.fillStyle = '#302f3c'; g.fillRect(0, 0, w, h);
+  gb.fillStyle = '#282828'; gb.fillRect(0, 0, w, h);  // Deep etched trenches
+  gr.fillStyle = '#383838'; gr.fillRect(0, 0, w, h);  // Mirror-smooth wafer substrate (~0.22)
+
+  for (let i = 0; i < 4; i++) for (let j = 0; j < 2; j++) {
+    const x = 10 + 252 * i, y = 10 + 381 * j;
+    for (let a = 0; a < 3; a++) for (let b = 0; b < 5; b++) {
+      const X = x + a * 81, Y = y + b * 60;
+      g.fillStyle = ['#bc6844', '#734a91', '#275d75', '#caa344', '#268d7b'][Math.floor(rng() * 5)];
+      g.fillRect(X, Y, 77, 56);
+      gb.fillStyle = '#c8c8c8'; gb.fillRect(X, Y, 77, 56);
+      gr.fillStyle = '#686868'; gr.fillRect(X, Y, 77, 56);
+
+      g.fillStyle = '#15162b'; gb.fillStyle = '#525252'; gr.fillStyle = '#909090';
+      for (let k = 0; k < 14; k++) {
+        g.fillRect(X + 3, Y + 2 + k * 3.83, 71, 1.92);
+        gb.fillRect(X + 3, Y + 2 + k * 3.83, 71, 1.7);
+        gr.fillRect(X + 3, Y + 2 + k * 3.83, 71, 1.7);
+      }
+      g.fillStyle = '#ffe6ae'; gb.fillStyle = '#f5f5f5'; gr.fillStyle = '#282828';
+      for (let k = 0; k < 9; k++) {
+        g.fillRect(X + k * 9, Y + 52, 4, 2);
+        gb.fillRect(X + k * 9, Y + 52, 4, 2);
+        gr.fillRect(X + k * 9, Y + 52, 4, 2);
+      }
+    }
+    for (let n = 0; n < 12; n++) {
+      g.fillStyle = n % 3 ? '#236069' : '#314075';
+      g.fillRect(x + n * 20, y + 303, 17, 52);
+      gb.fillStyle = '#b4b4b4'; gb.fillRect(x + n * 20, y + 303, 17, 52);
+      g.fillStyle = '#76c9b4';
+      for (let r = 0; r < 4; r++) g.fillRect(x + n * 20 + 3 * r, y + 304, 1, 49);
+    }
+    g.fillStyle = '#e0ae69'; g.fillRect(x + 245, y, 2, 360); g.fillRect(x, y + 363, 246, 3);
+    gb.fillStyle = '#ffffff'; gb.fillRect(x + 245, y, 2, 360); gb.fillRect(x, y + 363, 246, 3);
+    gr.fillStyle = '#202020'; gr.fillRect(x + 245, y, 2, 360); gr.fillRect(x, y + 363, 246, 3);
+  }
+  const map = new T.CanvasTexture(cD); map.colorSpace = T.SRGBColorSpace; map.anisotropy = 8;
+  const bumpMap = new T.CanvasTexture(cB); bumpMap.colorSpace = T.NoColorSpace; bumpMap.anisotropy = 8;
+  const roughnessMap = new T.CanvasTexture(cR); roughnessMap.colorSpace = T.NoColorSpace; roughnessMap.anisotropy = 8;
+  return phys('#ffffff', {
+    metalness: 0.42, roughness: 1.0, map, bumpMap, bumpScale: 0.032, roughnessMap,
+    clearcoat: 0.96, clearcoatRoughness: 0.05,
+    iridescence: 0.46, iridescenceIOR: 1.65, envMapIntensity: 0.92
+  });
+})();
+
+function packageShot(p) {
+  const layers = [];
+  const core = pcb('#30383b', '#b77c48', 605);
+  for (let i = 0; i < 3; i++) {
+    const layer = group(p);
+    layers.push(layer);
+    box(layer, boardEdge, 0, -0.08, 0, 8.3, 0.153, 6.39, 0.053);
+    top(layer, [graphite, core, emerald][i], 0, 0, 0, 8.26, 6.34);
+    box(layer, copper, 0, -0.13, 0, 8.31, 0.024, 6.4);
+    for (const sign of [-1, 1]) for (let j = 0; j < 30; j++) {
+      const x = sign * (0.32 + j * 0.114);
+      box(layer, j % 5 ? bronze : gold, x, -0.06, 3.197, 0.053, 0.087, 0.014);
+    }
+    for (let j = 0; j < 4; j++) for (const k of [-1, 1]) {
+      const x = k * 3.78, z = j * 1.88 - 2.82;
+      cyl(layer, gold, x, 0.012, z, 0.179, 0.029);
+      cyl(layer, black, x, 0.032, z, 0.103, 0.02);
+    }
+    if (i === 2) for (const k of [-1, 1]) {
+      for (let j = 0; j < 4; j++) ic(layer, 3.09 * k, 0, -1.96 + j * 1.33, 0.94);
+      for (let j = 0; j < 18; j++) smd(layer, -2.43 + j * 0.286, 0, 2.614 * k, 0.97, j % 3 ? ceramic : black);
+    }
+    batch(layer);
+  }
+  const sub = group(p), die = group(p), cover = group(p);
+  box(sub, mask, 0, -0.09, 0, 4.62, 0.17, 4.27, 0.036);
+  top(sub, pcb('#185855', '#449980', 946), 0, 0, 0, 4.61, 4.26);
+  box(sub, dieBlack, 0, 0.006, 0, 3.22, 0.011, 2.37);
+  for (let j = 0; j < 24; j++) for (let k = 0; k < 17; k++)
+    cyl(sub, gold, -1.46 + j * 0.127, 0.015, -1.02 + k * 0.126, 0.034, 0.009, 8);
+  box(sub, gold, 0, -0.123, 0, 4.63, 0.015, 4.28);
+  const ball = new T.SphereGeometry(0.087, 12, 8);
+  for (let i = -10; i <= 10; i++) for (let j = -9; j <= 9; j++) {
+    const x = i * 0.21, z = j * 0.218;
+    mesh(sub, ball, tin, x, -0.255, z);
+    cyl(layers[2], gold, x, 0.017, z, 0.093, 0.029, 12);
+    // Layer 3: Subtle contact AO halo beneath every gold landing pad & solder ball
+    if ((i + j) % 2 === 0) top(layers[2], aoPadMat, x, 0.005, z, 0.26, 0.26);
+  }
+  top(layers[2], aoPadMat, 0, 0.003, 0, 5.4, 4.9);
+  for (const k of [-1, 1]) for (let i = 0; i < 14; i++) {
+    smd(sub, -1.95 + i * 0.293, 0, k * 1.775, 0.96);
+    smd(sub, k * 1.977, 0, -1.39 + i * 0.213, 1.32);
+  }
+  box(die, dieBlack, 0, 0.158, 0, 3.19, 0.233, 2.32, 0.034);
+  box(die, nickel, 0, 0.248, 0, 3.198, 0.024, 2.328, 0.009);
+  top(die, silicon, 0, 0.277, 0, 3.164, 2.294);
+  // Layer 6: Crisp moving mirror-like wafer reflection sheen across the silicon die
+  const dieSheenTex = surface(512, 384, (g, w, h) => {
+    g.clearRect(0, 0, w, h);
+    g.save();
+    g.translate(w * 0.5, h * 0.5); g.rotate(-0.34); g.translate(-w * 0.5, -h * 0.5);
+    const gr = g.createLinearGradient(0, 0, w, 0);
+    gr.addColorStop(0.0, 'rgba(180,235,255,0)');
+    gr.addColorStop(0.32, 'rgba(195,242,255,0.22)');
+    gr.addColorStop(0.38, 'rgba(255,250,230,0.40)');
+    gr.addColorStop(0.46, 'rgba(180,235,255,0.08)');
+    gr.addColorStop(0.70, 'rgba(255,215,160,0.16)');
+    gr.addColorStop(0.78, 'rgba(255,215,160,0)');
+    g.fillStyle = gr; g.fillRect(-160, -160, w + 320, h + 320);
+    g.restore();
+  });
+  const dieSheen = top(die, new T.MeshBasicMaterial({
+    map: dieSheenTex, transparent: true, opacity: 0.65, depthWrite: false, blending: T.AdditiveBlending
+  }), 0, 0.281, 0, 3.14, 2.27);
+  for (let i = 0; i < 24; i++) for (let j = 0; j < 17; j++)
+    cyl(die, gold, -1.46 + i * 0.127, 0.03, -1.02 + j * 0.126, 0.043, 0.06, 8);
+  lid(cover, 4.39, 4.03, 'MOBILE SoC · 4nm');
+  batch(layers[2]); batch(sub); batch(die);
+  shadow(p, 0, -0.792, 0, 13.5, 10.2, 0.85);
+
+  return (s, u, P) => {
+    // 10s duration (s: 0..10)
+    const open = ease(0.45, 3.6, s);
+    const q = P ? 1.40 : 1.0;
+    const dive = ease(6.4, 9.9, s);
+    layers.forEach((o, i) => o.position.y = -0.42 + i * (0.195 + open * 0.262 * q));
+    sub.position.y = layers[2].position.y + 0.385 + ease(0.7, 3.4, s) * 0.94 * q;
+    die.position.y = sub.position.y + 0.022 + ease(0.2, 2.8, s) * 1.12 * q;
+    cover.position.y = die.position.y + 0.296 + (ease(0.0, 2.3, s) * 1.54 + dive * (P ? 2.55 : 1.55)) * q;
+
+    const center = lerp(0.47, 2.32 * q, ease(0.1, 3.4, s));
+    frame(
+      V(0, lerp(center, die.position.y + 0.22, dive), -0.1),
+      lerp(-0.33, 0.19, u),
+      lerp(0.38, 0.22, ease(0, 3.1, s)) + 0.36 * dive,
+      (P ? 9.6 : 9.4) - 0.50 * u - dive * (P ? 5.25 : 5.45),
+      P ? 0.5 : 0.61 - 0.106 * dive,
+      P ? 0.50 : 0.432 + 0.066 * dive
+    );
+    label('Silicon Die', V(-1.17, die.position.y + 0.28, 0.67), P ? 1 : -1, P ? 0.175 : 0.22,
+      ease(1.1, 1.8, s) * (1 - ease(6.7, 7.5, s)), cyan, P ? 0.46 : 0.275,
+      P ? V(-3.53, die.position.y + 0.28, 0.67) : undefined);
+    label('Substrate', V(-2.05, sub.position.y - 0.04, 1.55), -1, P ? 0.805 : 0.60,
+      ease(2.0, 2.7, s) * (1 - ease(6.1, 6.8, s)), cyan, P ? undefined : 0.275);
+  };
+}
+
+// =====================================================================
+// BEAT 4 (29–39s): Copper Traces & Vertical Vias Macro Fly-Through
+// =====================================================================
+const carrier = glow('#30D7F4', 0.98);
+const orb = new T.SphereGeometry(1, 20, 12);
+function electron(p, r) {
+  const o = group(p);
+  mesh(o, orb, carrier, 0, 0, 0).scale.setScalar(r);
+  halo(o, '#30D7F4', 0, r * 0.34, r * 0.56, r * 4.9).material.opacity = 0.58;
+  return o;
+}
+
+function wireShot(p) {
+  const route = [
+    [-1.37, 0, 12], [-1.37, 0, 3], [-0.17, 0, 1.8], [-0.17, 0, -1.75],
+    [1.09, 0, -3.01], [1.09, 0, -14]
+  ].map(x => V(...x));
+  const path = new T.CurvePath();
+  for (let i = 1; i < route.length; i++) path.add(new T.LineCurve3(route[i - 1], route[i]));
+  const len = path.getLength(), current = glow('#FBEC65', 0.92);
+  const track = traceGeometry(route, 0.339, 0.248, 0.013);
+  const liner = traceGeometry(route, 0.369, 0.052, 0.007);
+  const plated = pbr('#C77B4E', 0.75, 0.34);
+  const passivation = pbr('#31444e', 0.44, 0.33);
+
+  box(p, dieBlack, 0, -1.42, -2, 29, 0.415, 31);
+  for (let i = -17; i <= 17; i++) {
+    const x = i * 0.624;
+    box(p, i % 3 ? bronze : tin, x, -0.993, -2, 0.385, 0.292, 24, 0.039);
+    for (let j = -6; j <= 4; j++) {
+      const z = j * 1.68;
+      if ((j + i) % 3 === 0) {
+        cyl(p, copper, x, -0.635, z, 0.151, 0.55, 16);
+        cyl(p, gold, x, -0.42, z, 0.189, 0.081, 16);
+      }
+    }
+  }
+  for (let i = -20; i <= 19; i++) {
+    box(p, i % 4 ? plated : passivation, 0, -0.521, i * 0.562, 22, 0.21, 0.336, 0.023);
+  }
+  for (let i = -21; i <= 20; i++) {
+    const dx = 0.577 * i;
+    mesh(p, track, i === 0 ? gold : i % 4 ? copper : plated, dx, 0, 0);
+    mesh(p, liner, bronze, dx, -0.129, 0);
+    if (i === 0) mesh(p, traceGeometry(route, 0.113, 0.028, 0.006), current, 0, 0.133, 0);
+    let last;
+    for (let j = -5; j <= 3; j++) {
+      const z = j * 1.686;
+      if (i === 0 || (i + 2 * j) % 4) continue;
+      const k = route.findIndex(v => v.z <= z), a = route[k - 1], b = route[k];
+      const x = lerp(a.x, b.x, (z - a.z) / (b.z - a.z)) + dx;
+      cyl(p, bronze, x, -0.234, z, 0.135, 0.48, 24);
+      cyl(p, gold, x, 0.124, z, 0.21, 0.066, 24);
+      if (Math.abs(i) < 3 || (j + 2 * i) % 5 === 0) continue;
+      const level = i % 3 === 0 ? 0.878 : 1.19;
+      cyl(p, plated, x, level / 2 + 0.047, z, 0.159, level - 0.123);
+      for (const y of [0.201, level - 0.098]) ring(p, gold, x, y, z, 0.159, 0.026);
+      box(p, copper, x, level, z, 0.422, 0.211, 0.636, 0.041);
+      cyl(p, gold, x, level + 0.111, z, 0.152, 0.018, 24);
+      if (last && z - last.z < 3.4) {
+        const mid = last.clone().lerp(V(x, level, z), 0.5);
+        box(p, copper, mid.x, mid.y, mid.z, 0.317, 0.167, Math.hypot(x - last.x, z - last.z), 0.023)
+          .rotation.y = Math.atan2(x - last.x, z - last.z);
+      }
+      last = V(x, level, z);
+    }
+  }
+  batch(p);
+
+  // Prominent hero plated vertical via column right next to the active copper trace
+  const viaX = 0.984, viaZ = 0.0;
+  cyl(p, copper, viaX, -0.24, viaZ, 0.19, 1.32, 28);
+  ring(p, gold, viaX, 0.39, viaZ, 0.21, 0.032);
+  ring(p, gold, viaX, -0.18, viaZ, 0.21, 0.028);
+  ring(p, gold, viaX, -0.84, viaZ, 0.22, 0.030);
+  const viaGlow = halo(p, cyan, viaX, 0.32, viaZ, 1.45);
+  const viaCoreGlow = halo(p, '#ffffff', viaX, 0.38, viaZ, 0.55);
+
+  const beads = Array.from({ length: 34 }, () => electron(p, 0.116));
+  const viaBeads = Array.from({ length: 6 }, () => electron(p, 0.095));
+
+  // Layer 7: Dense 260-particle glowing cyan spark stream along copper trace + vertical via spiral
+  const pRng = createRng(707);
+  const TRACE_P = 200, VIA_P = 60, TOTAL_P = TRACE_P + VIA_P;
+  const pPos = new Float32Array(TOTAL_P * 3);
+  const pMeta = Array.from({ length: TOTAL_P }, (_, i) => ({
+    offset: pRng(),
+    lat: (pRng() - 0.5) * 0.28,
+    yOff: pRng() * 0.16,
+    speed: 0.10 + pRng() * 0.14,
+    angle: pRng() * TAU,
+    isVia: i >= TRACE_P,
+  }));
+  const pGeo = new T.BufferGeometry();
+  pGeo.setAttribute('position', new T.BufferAttribute(pPos, 3));
+  const pMat = new T.PointsMaterial({
+    map: haloTex, color: 0x30d7f4, size: 0.22, sizeAttenuation: true,
+    transparent: true, opacity: 0.88, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false
+  });
+  p.add(new T.Points(pGeo, pMat));
+
+  // Layer 8: Soft volumetric light haze floating around the hero signal pulse
+  const volCyan = halo(p, '#30D7F4', 0, 0.42, 0, 3.6);
+  const volWarm = halo(p, '#FBEC65', 0, 0.52, 0, 2.7);
+  volCyan.material.opacity = 0.24;
+  volWarm.material.opacity = 0.14;
+
+  return (s, u, P) => {
+    // 10s duration (s: 0..10)
+    const distance = 8.4 + 8.6 * (0.24 * u + 0.76 * s / 10.0);
+    const at = d => path.getPoint(clamp((distance + d) / len, 0.01, 0.99));
+    const focus = at(-0.74).add(at(-0.34)).add(at(0)).add(at(0.34)).add(at(0.74)).multiplyScalar(0.2);
+
+    beads.forEach((o, i) => {
+      const f = (i / beads.length + s * 0.14) % 1;
+      o.position.copy(path.getPoint(f));
+      o.position.y = 0.271;
+    });
+    // Vertical via diving cyan carriers
+    viaBeads.forEach((o, i) => {
+      const vf = (i / viaBeads.length + s * 0.55) % 1;
+      o.position.set(viaX, lerp(0.45, -0.92, vf), viaZ + 0.18);
+    });
+    // Update dense spark particles deterministically
+    for (let i = 0; i < TOTAL_P; i++) {
+      const m = pMeta[i];
+      if (!m.isVia) {
+        const f = (m.offset + s * m.speed) % 1;
+        const pt = path.getPoint(f);
+        pPos[i * 3]     = pt.x + m.lat * Math.cos(s * 3 + i);
+        pPos[i * 3 + 1] = 0.24 + m.yOff + Math.sin(s * 8 + i) * 0.04;
+        pPos[i * 3 + 2] = pt.z + m.lat * Math.sin(s * 2.5 + i);
+      } else {
+        const vf = (m.offset + s * 0.65) % 1;
+        const ang = m.angle + vf * TAU * 1.5;
+        pPos[i * 3]     = viaX + Math.cos(ang) * 0.24;
+        pPos[i * 3 + 1] = lerp(0.48, -0.94, vf);
+        pPos[i * 3 + 2] = viaZ + Math.sin(ang) * 0.24;
+      }
+    }
+    pGeo.attributes.position.needsUpdate = true;
+
+    viaGlow.material.opacity = 0.42 + 0.24 * Math.sin(s * 6);
+    viaCoreGlow.material.opacity = 0.55 + 0.2 * Math.cos(s * 7);
+    volCyan.position.set(focus.x, 0.38, focus.z);
+    volWarm.position.set(focus.x, 0.52, focus.z);
+
+    accent.position.copy(focus); accent.position.y = 1.1; accent.intensity = 2.35;
+    cyanAccent.position.set(focus.x, 0.55, focus.z); cyanAccent.intensity = 1.75;
+
+    frame(focus, lerp(0.48, -0.28, u), lerp(0.55, 0.92, u),
+      P ? 5.35 - 0.65 * u : 5.95 - 1.45 * u, P ? 0.49 : 0.56, P ? 0.52 : 0.54);
+
+    label('Copper Traces', at(0).add(V(0, 0.18, 0)), -1, P ? 0.145 : 0.175,
+      ease(0.6, 1.4, s) * (1 - ease(8.6, 9.4, s)), yellow);
+    label('Vertical Vias', V(viaX, 0.36, viaZ), 1, P ? 0.80 : 0.78,
+      ease(2.2, 3.0, s) * (1 - ease(8.6, 9.4, s)), cyan);
+  };
+}
+
+// =====================================================================
+// BEAT 5 (39–52s): Planar Transistor Cutaway ON (1) / OFF (0) + Array
+// =====================================================================
+function transistorShot(p) {
+  const bulk = pbr('#465d71', 0.42, 0.40);
+  const doped = pbr('#157887', 0.37, 0.33);
+  const oxide = pbr('#eee5d5', 0.23, 0.33);
+  const oxideDark = pbr('#859599', 0.53, 0.39);
+  const electrode = PhysicalMaterials.brushedMetal('#df9956', 0.63, 0.30);
+  const conducting = glow('#30D7F4', 0);
+
+  function cell(parent, active) {
+    box(parent, bulk, 0, -1.27, 0, 9.6, 1.413, 3, 0.043);
+    box(parent, bulk, 0, -0.292, 0, 2.44, 0.59, 3);
+    box(parent, gunmetal, 0, -1.997, 0, 9.59, 0.072, 2.99, 0.026);
+    box(parent, dieBlack, 0, -2.106, 0, 9.58, 0.155, 2.96, 0.038);
+    for (const side of [-1, 1]) {
+      box(parent, doped, side * 2.35, -0.281, 0, 2.26, 0.562, 3, 0.047);
+      box(parent, oxideDark, side * 4.14, -0.281, 0, 1.32, 0.562, 3, 0.035);
+      box(parent, metal, side * 2.42, 0.074, 0, 1.529, 0.134, 2.91, 0.047);
+      box(parent, gunmetal, side * 2.42, 0.013, 0, 1.788, 0.045, 2.956, 0.018);
+      for (const z of [-0.967, 0, 0.967]) {
+        const x = side * 2.42;
+        cyl(parent, bronze, x, 0.219, z, 0.384, 0.171);
+        cyl(parent, copper, x, 0.921, z, 0.318, 1.39);
+        ring(parent, gold, x, 0.289, z, 0.313, 0.029);
+        ring(parent, bronze, x, 1.539, z, 0.334, 0.055);
+      }
+      box(parent, copper, side * 2.42, 1.803, 0, 1.338, 0.434, 3.09, 0.077);
+      box(parent, gold, side * 2.42, 1.968, 0, 1.341, 0.027, 3.084);
+      box(parent, bronze, side * 2.42, 1.612, 0, 1.275, 0.086, 3.088, 0.031);
+      box(parent, oxide, side * 1.155, 0.48, 0, 0.225, 0.926, 2.914, 0.098);
+      box(parent, metal, side * 1.046, 0.461, 0, 0.062, 0.883, 2.87);
+    }
+    box(parent, oxide, 0, 0.085, 0, 2.65, 0.17, 3.008, 0.024);
+    box(parent, active ? electrode : copper, 0, 0.612, 0, 2.07, 0.869, 2.94, 0.073);
+    box(parent, metal, 0, 1.109, 0, 2.101, 0.14, 2.97, 0.045);
+    for (const z of [-0.8, 0.8]) {
+      cyl(parent, copper, 0, 1.49, z, 0.277, 0.63);
+      cyl(parent, bronze, 0, 1.225, z, 0.333, 0.092);
+      ring(parent, gold, 0, 1.27, z, 0.284, 0.016);
+    }
+    box(parent, copper, 0, 1.895, 0, 0.94, 0.35, 2.92, 0.062);
+    if (active) {
+      const impurity = pbr('#70c4c0', 0.29, 0.36), lattice = pbr('#667e8e', 0.33, 0.46);
+      box(parent, tin, 0, 0.145, 1.504, 2.535, 0.017, 0.01);
+      box(parent, bronze, 0, 0.212, 1.464, 1.976, 0.033, 0.021);
+      for (let i = -25; i <= 25; i++) for (let j = 0; j < 10; j++) {
+        const x = i * 0.182 + (j % 2) * 0.084, y = -0.19 - j * 0.179;
+        const source = Math.abs(x) < 3.42 && Math.abs(x) > 1.258 && j < 2;
+        mesh(parent, orb, source ? impurity : lattice, x, y, 1.495).scale.setScalar(source ? 0.037 : 0.019);
+      }
+    }
+    batch(parent);
+  }
+
+  const center = group(p);
+  cell(center, true);
+  const row = group(p, 0, -0.06, -4.18);
+  cell(row, false);
+  // Dense 5x5 shimmering wafer array of microscopic transistor switches
+  const arrayNodes = [];
+  for (let k = -2; k <= 2; k++) for (let j = 0; j <= 4; j++) {
+    if (k === 0 && j === 0) continue;
+    const c = row.clone();
+    c.position.set(k * 10.39, -0.06, -j * 4.18);
+    p.add(c);
+    const pulseBar = box(p, glow(cyan, 0), k * 10.39, 0.72, -j * 4.18 + 1.56, 2.02, 0.22, 0.08, 0.02);
+    const gateDot = box(p, glow(yellow, 0), k * 10.39, 1.95, -j * 4.18 + 1.48, 0.90, 0.14, 0.14, 0.02);
+    arrayNodes.push({ pulseBar, gateDot, phase: (k * 1.7 + j * 2.3) * 1.1 });
+  }
+
+  const channel = box(p, conducting, 0, -0.106, 1.508, 2.62, 0.166, 0.032, 0.013);
+  const beads = Array.from({ length: 16 }, () => electron(p, 0.096));
+  const bloom = halo(p, '#30D7F4', 0, -0.115, 1.631, 1);
+  bloom.scale.set(5.6, 1.15, 1);
+  // Layer 8: Soft volumetric bloom around active yellow gate (#FBEC65) & cyan channel
+  const gateBloom = halo(p, '#FBEC65', 0, 0.65, 1.66, 1);
+  gateBloom.scale.set(4.1, 2.2, 1);
+  const chVolHaze = halo(p, '#30D7F4', 0, -0.05, 1.85, 1);
+  chVolHaze.scale.set(6.8, 2.3, 1);
+
+  // Layer 7: 180-particle glowing cyan electron burst surging across the active transistor channel
+  const tRng = createRng(919);
+  const CH_P = 180;
+  const tpPos = new Float32Array(CH_P * 3);
+  const tpMeta = Array.from({ length: CH_P }, () => ({
+    offset: tRng(),
+    speed: 0.42 + tRng() * 0.48,
+    yJit: (tRng() - 0.5) * 0.22,
+    zJit: tRng() * 0.26,
+  }));
+  const tpGeo = new T.BufferGeometry();
+  tpGeo.setAttribute('position', new T.BufferAttribute(tpPos, 3));
+  const tpMat = new T.PointsMaterial({
+    map: haloTex, color: 0x30d7f4, size: 0.20, sizeAttenuation: true,
+    transparent: true, opacity: 0.90, depthWrite: false, blending: T.AdditiveBlending, toneMapped: false
+  });
+  const tpPoints = new T.Points(tpGeo, tpMat);
+  p.add(tpPoints);
+
+  return (s, u, P) => {
+    // 13s duration (s: 0..13 -> global t: 39..52s)
+    // ON (1): 1.2..6.6s (includes t=45s keyframe -> s=6.0!)
+    // OFF (0): 6.9..8.4s
+    // ON (1) + Pullback shimmering array: 8.6..13.0s
+    const on1 = ease(0.95, 1.75, s);
+    const offDip = ease(6.75, 7.15, s) * (1 - ease(8.35, 8.85, s));
+    const active = clamp(on1 * (1 - offDip), 0, 1);
+    const pull = ease(8.4, 12.6, s);
+
+    electrode.emissive.set('#FBEC65').multiplyScalar(active * 0.80);
+    channel.visible = active > 0.01;
+    conducting.emissiveIntensity = active * 1.48;
+    channel.scale.x = Math.max(0.0001, active);
+    bloom.material.opacity = active * 0.56;
+    gateBloom.material.opacity = active * (0.28 + 0.06 * Math.sin(s * 7));
+    chVolHaze.material.opacity = active * 0.22;
+
+    beads.forEach((o, i) => {
+      const t = (i / 16 + Math.max(0, s - 1.2) * 0.58) % 1;
+      o.visible = active > 0.02;
+      o.position.set(lerp(-2.95, 2.95, t), -0.113 - 0.16 * ease(0.24, 0.47, Math.abs(t - 0.5)), 1.615);
+      o.scale.setScalar(Math.max(0.0001, active * ease(0, 0.065, t) * (1 - ease(0.935, 1, t))));
+    });
+
+    // Update channel burst particles deterministically
+    tpPoints.visible = active > 0.02;
+    tpMat.opacity = active * 0.92;
+    for (let i = 0; i < CH_P; i++) {
+      const m = tpMeta[i];
+      const f = (m.offset + Math.max(0, s - 1.0) * m.speed) % 1;
+      const x = lerp(-3.1, 3.1, f);
+      const dip = -0.15 * ease(0.22, 0.48, Math.abs(f - 0.5));
+      tpPos[i * 3]     = x;
+      tpPos[i * 3 + 1] = -0.10 + dip + m.yJit * (0.5 + 0.5 * Math.sin(s * 9 + i));
+      tpPos[i * 3 + 2] = 1.56 + m.zJit;
+    }
+    tpGeo.attributes.position.needsUpdate = true;
+
+    // Staggered binary switching ripple across background transistor array during pullback
+    arrayNodes.forEach(({ pulseBar, gateDot, phase }) => {
+      const blink = Math.sin(s * 6.5 + phase) > -0.1 ? 1 : 0;
+      const vis = pull * 0.95;
+      pulseBar.visible = gateDot.visible = vis > 0.04;
+      pulseBar.material.emissiveIntensity = vis * blink * 1.25;
+      gateDot.material.emissiveIntensity = vis * blink * 1.15;
+    });
+
+    accent.position.set(0, 0.85, 2.2); accent.intensity = active * 2.15;
+    cyanAccent.position.set(0, -0.1, 2.1); cyanAccent.intensity = active * 1.45;
+
+    frame(
+      V(0, lerp(0.32, 1.35, pull), lerp(0.9, -4.8, pull)),
+      lerp(0.36, -0.22, u) + pull * 0.16,
+      lerp(0.30, 0.14, ease(0, 6.2, s)) + pull * 0.44,
+      (P ? 9.0 - 1.35 * ease(0, 5.8, s) : 7.4 - 1.6 * ease(0, 5.8, s)) + pull * (P ? 22.0 : 18.0),
+      0.5,
+      P ? 0.51 : 0.50
+    );
+
+    const isOff = s >= 6.95 && s < 8.6;
+    label(isOff ? 'OFF · 0' : 'Transistor  ON · 1', V(0, 0.72, 1.48), -1, P ? 0.16 : 0.15,
+      ease(0.5, 1.1, s) * (1 - ease(9.2, 10.0, s)), isOff ? '#d8dce0' : yellow);
+    label('Electron Flow', V(0.58, -0.11, 1.61), 1, P ? 0.79 : 0.81,
+      ease(2.2, 2.9, s) * (1 - ease(6.7, 7.1, s)), cyan);
+    label('Billions of Switches', V(0, 0.65, -4.18), -1, P ? 0.16 : 0.16,
+      ease(9.6, 10.3, s) * (1 - ease(12.5, 12.95, s)), cyan);
+  };
+}
+
+// =====================================================================
+// BEAT 6 (52–60s): Daylight Concrete Worktop · Reassemble & Payoff
+// =====================================================================
+function reassembleShot(p) {
+  addConcreteBench(p);
+  const ph = buildSmartphone(p);
+  const phoneRoot = group(p, 0, 0.02, 0);
+  phoneRoot.add(ph.backShell);
+  phoneRoot.add(ph.frameG);
+  phoneRoot.add(ph.displayG);
+
+  // Orient back shell flat on bench facing UP inside so internals seat neatly down into it
+  ph.backShell.rotation.set(0, 0, 0);
+  ph.rippleOuter.visible = ph.rippleInner.visible = ph.rippleGlow.visible = false;
+  shadow(p, 0, -0.212, 0, 7.4, 12.2, 0.76);
+
+  return (s, u, P) => {
+    // 8s duration (s: 0..8 -> global t: 52..60s)
+    // Hold apart: 0..2.2s | Seat board: 2.0..4.3s | Seat display: 2.6..5.2s (t=56s -> s=4.0 mid-descent!)
+    const q = P ? 1.55 : 1.0;
+    const seatBoard = ease(2.0, 4.4, s);
+    const seatDisp = ease(2.6, 5.2, s);
+    const tilt = ease(3.6, 7.8, s);
+
+    ph.backShell.position.set(0, -0.14, 0);
+    ph.frameG.position.set(0, 0.04 + (1 - seatBoard) * 1.62 * q, 0);
+    ph.displayG.position.set(0, 0.28 + (1 - seatDisp) * 3.15 * q, 0);
+    ph.screenMat.color.setScalar(0.84 + 0.16 * ease(4.9, 5.6, s));
+
+    // Gentle yellow accent on SoC before it closes inside
+    ph.smPhases.forEach(m => {
+      const on = (1 - seatDisp) * 0.85;
+      m.color.set('#686769').lerp(new T.Color('#75521a'), on);
+      m.emissive.set('#FBEC65').multiplyScalar(on * 0.75);
+    });
+
+    const gap = (1 - seatDisp) * q;
+    frame(
+      V(0, 0.24 + gap * 1.02, 0),
+      lerp(-0.34, 0.08, u),
+      lerp(0.54, 0.96, tilt) - 0.14 * (1 - seatDisp),
+      P ? lerp(8.3, 6.2, tilt) : lerp(7.2, 5.8, tilt),
+      0.5,
+      P ? 0.51 : 0.49
+    );
+
+    const vis = 1 - ease(2.7, 3.3, s);
+    label('Processor', V(0.22, ph.frameG.position.y + 0.34, -1.35), 1, P ? 0.78 : 0.86,
+      vis * ease(0.5, 1.1, s), deepTeal);
+  };
+}
+
+// Subtle fixed film grain keeping charcoal sweeps authentic (exact branch-hardware-3d)
+const grain = surface(320, 320, (g, w, h) => {
+  const rng = createRng(323), pixels = g.createImageData(w, h);
+  for (let i = 0; i < pixels.data.length; i += 4) {
+    const v = rng() * 255;
+    pixels.data.set([v, v, v, 255], i);
+  }
+  g.putImageData(pixels, 0, 0);
+});
+const grainPattern = st.ctx.createPattern(grain.image, 'repeat');
+
+const SHOT_DEFS = [
+  { start: 0,  end: 9,  bg: '#BEBFBA', fog: false, fov: 28, sunPos: [-3, 13, 4.2], build: phoneHookShot },
+  { start: 9,  end: 19, bg: 'sweep',   fog: false, fov: 32, sunPos: [-6, 13, 7],   build: boardShot },
+  { start: 19, end: 29, bg: '#242424', fog: true,  fov: 32, sunPos: [-6, 13, 7],   build: packageShot },
+  { start: 29, end: 39, bg: '#34282a', fog: true,  fov: 32, sunPos: [-6, 13, 7],   build: wireShot },
+  { start: 39, end: 52, bg: '#232323', fog: true,  fov: 32, sunPos: [-6, 13, 7],   build: transistorShot },
+  { start: 52, end: 60, bg: '#BEBFBA', fog: false, fov: 26, sunPos: [-3, 13, 3.8], build: reassembleShot },
+];
+const shots = SHOT_DEFS.map(def => {
+  const root = group(scene);
+  return { ...def, root, animate: def.build(root) };
+});
+
+function drawLabels() {
+  const { ctx, safe, W, H, isPortrait: P } = st;
+  for (const { text, anchor, side, y, alpha, color, alignX, via } of tags) {
+    const ndc = anchor.clone().project(camera);
+    const ax = (1 + ndc.x) * W * 0.5, ay = (1 - ndc.y) * H * 0.5;
+    const left = side < 0, x = alignX ? W * alignX : left ? safe.left + 34 : safe.right - 34;
+    const size = P ? 58 : 53, ly = safe.y + y * safe.h, bright = color === deepTeal;
+    const outline = bright ? '#fffffff0' : '#101113ee';
+    ctx.save(); ctx.globalAlpha = alpha;
+    ctx.shadowColor = bright ? '#f4f7f5' : color === yellow ? '#ff9700' : '#009dea';
+    ctx.shadowBlur = bright ? 6 : 13;
+    const { width } = st.drawText(text, x, ly, {
+      size, weight: 600, letterSpacing: 1.0,
+      family: '"Trebuchet MS", Arial, sans-serif',
+      color, align: left && !alignX ? 'left' : 'right', baseline: 'middle',
+      maxWidth: alignX ? x - safe.left - 19 : P ? 620 : 440,
+      strokeColor: outline, strokeWidth: bright ? 3.2 : color === yellow ? 3.5 : 2.6,
+      role: 'component',
+    });
+    const base = ly + (ay < ly ? -1 : 1) * size * 0.65;
+    const start = alignX && left ? x - width + 4 : x - side * 4;
+    const elbow = alignX && left ? x + 6 : x - side * (width + 6);
+    ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(start, base); ctx.lineTo(elbow, base);
+    if (via) {
+      const v = via.clone().project(camera);
+      ctx.lineTo((1 + v.x) * W * 0.5, (1 - v.y) * H * 0.5);
+    }
+    ctx.lineTo(ax, ay);
+    ctx.lineWidth = 6.5; ctx.strokeStyle = outline; ctx.stroke();
+    ctx.strokeStyle = color; ctx.lineWidth = 4; ctx.stroke();
+    ctx.beginPath(); ctx.arc(ax, ay, 5.2, 0, TAU); ctx.fillStyle = color; ctx.fill();
+    ctx.restore();
+  }
+}
+
+function drawSubtitles(t, isBrightBg) {
+  const cue = CAPTIONS.find(([a, b]) => t >= a && t < b);
+  if (!cue) return;
+  const [a, b, txt] = cue;
+  const alpha = ease(a, a + 0.16, t) * (1 - ease(b - 0.16, b, t));
+  if (alpha < 0.02) return;
+  const { ctx, safe, W, isPortrait: P } = st;
+  const fs = P ? 36 : 32;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.font = `600 ${fs}px "Trebuchet MS", Arial, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const y = safe.bottom - (P ? 56 : 42);
+  ctx.lineWidth = 7.5;
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = isBrightBg ? 'rgba(255,255,255,0.65)' : 'rgba(0,0,0,0.88)';
+  ctx.shadowBlur = 12;
+  ctx.strokeStyle = isBrightBg ? 'rgba(255,255,255,0.95)' : 'rgba(10,12,14,0.94)';
+  ctx.strokeText(txt, W * 0.5, y, safe.w - 40);
+  ctx.shadowBlur = 0;
+  ctx.fillStyle = isBrightBg ? '#182428' : '#f7f9fa';
+  ctx.fillText(txt, W * 0.5, y, safe.w - 40);
+  ctx.restore();
+}
+
+// Reusable offscreen buffer for Layer 9 optical macro bokeh DoF (zero extra WebGL pass!)
+const dofCanvas = document.createElement('canvas');
+const dofCtx = dofCanvas.getContext('2d');
+const dofMask = document.createElement('canvas');
+const dofMaskCtx = dofMask.getContext('2d');
+
+st.start((t, st) => {
+  const i = Math.max(0, shots.findIndex(sh => t >= sh.start && t < sh.end));
+  const shot = shots[i === -1 ? shots.length - 1 : i];
+  const s = clamp(t - shot.start, 0, shot.end - shot.start);
+  const dur = shot.end - shot.start;
+  const u = ease(-0.5, dur + 0.4, s);
+  const { W, H, ctx } = st;
+
+  shots.forEach((sh, k) => sh.root.visible = sh === shot);
+  tags.length = 0;
+  accent.intensity = 0; accent.position.set(0, 0, 0);
+  cyanAccent.intensity = 0; cyanAccent.position.set(0, 0, 0);
+  camera.fov = shot.fov;
+  sun.position.set(...shot.sunPos);
+  shot.animate(s, u, st.isPortrait);
+
+  if (renderer.domElement.width !== W || renderer.domElement.height !== H) {
+    renderer.setSize(W, H, false);
+  }
+  camera.aspect = W / H;
+  camera.updateProjectionMatrix();
+
+  const isBright = shot.bg === '#BEBFBA';
+  scene.background = shot.bg === 'sweep' ? sweep : new T.Color(shot.bg);
+  scene.fog = shot.fog
+    ? new T.Fog(shot.bg, camera.position.length() + 1.6, camera.position.length() + 12)
+    : null;
+
+  renderer.render(scene, camera);
+  ctx.drawImage(renderer.domElement, 0, 0, W, H);
+
+  // Layer 9: Optical Macro Depth of Field (Bokeh) on Beat 4 (copper traces) & Beat 5 (transistor close-up)
+  const macroDof = (i === 3) ? 0.92 : (i === 4) ? (0.88 * (1 - ease(8.4, 11.4, s) * 0.65)) : 0.0;
+  if (macroDof > 0.04) {
+    const bw = Math.round(W * 0.5), bh = Math.round(H * 0.5);
+    if (dofCanvas.width !== bw || dofCanvas.height !== bh) {
+      dofCanvas.width = dofMask.width = bw;
+      dofCanvas.height = dofMask.height = bh;
+    }
+    // Blur half-res copy for smooth optical bokeh falloff
+    dofCtx.clearRect(0, 0, bw, bh);
+    dofCtx.filter = `blur(${(i === 3 ? 6.5 : 5.5).toFixed(1)}px)`;
+    dofCtx.drawImage(renderer.domElement, 0, 0, bw, bh);
+    dofCtx.filter = 'none';
+
+    // Feather top far-field & bottom near-edge smoothly; keep focal center razor-sharp!
+    dofMaskCtx.globalCompositeOperation = 'source-over';
+    dofMaskCtx.clearRect(0, 0, bw, bh);
+    dofMaskCtx.drawImage(dofCanvas, 0, 0);
+    dofMaskCtx.globalCompositeOperation = 'destination-in';
+    const maskG = dofMaskCtx.createLinearGradient(0, 0, 0, bh);
+    const topEnd = i === 3 ? 0.34 : 0.40;
+    const botStart = i === 3 ? 0.78 : 0.74;
+    maskG.addColorStop(0.0, 'rgba(255,255,255,0.95)');
+    maskG.addColorStop(topEnd * 0.55, 'rgba(255,255,255,0.62)');
+    maskG.addColorStop(topEnd, 'rgba(255,255,255,0)');
+    maskG.addColorStop(botStart, 'rgba(255,255,255,0)');
+    maskG.addColorStop(1.0, 'rgba(255,255,255,0.78)');
+    dofMaskCtx.fillStyle = maskG;
+    dofMaskCtx.fillRect(0, 0, bw, bh);
+    dofMaskCtx.globalCompositeOperation = 'source-over';
+
+    ctx.save();
+    ctx.globalAlpha = macroDof;
+    ctx.drawImage(dofMask, 0, 0, W, H);
+    ctx.restore();
+  }
+
+  // Layer 10: Cinematic Split-Tone Color Grading (cool-slate/cyan shadows vs warm copper/gold highlights)
+  if (!isBright) {
+    ctx.save();
+    // Subtle cool-cyan shadow wash across outer darkness
+    ctx.globalCompositeOperation = 'screen';
+    ctx.fillStyle = 'rgba(14, 48, 62, 0.085)';
+    ctx.fillRect(0, 0, W, H);
+    // Warm golden-copper key lift in upper-left highlight zone
+    const warmLift = ctx.createRadialGradient(W * 0.28, H * 0.28, H * 0.04, W * 0.35, H * 0.36, Math.hypot(W, H) * 0.52);
+    warmLift.addColorStop(0, 'rgba(255, 206, 138, 0.09)');
+    warmLift.addColorStop(1, 'rgba(255, 206, 138, 0)');
+    ctx.fillStyle = warmLift;
+    ctx.fillRect(0, 0, W, H);
+    // Subtle soft-light contrast punch
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.fillStyle = 'rgba(120, 148, 162, 0.06)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  } else {
+    // Crisp daylight balance: slight cool ambient lift + warm key highlight kiss
+    ctx.save();
+    ctx.globalCompositeOperation = 'soft-light';
+    ctx.fillStyle = 'rgba(210, 224, 232, 0.06)';
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  const vignette = ctx.createRadialGradient(W * 0.49, H * 0.44, H * 0.12, W * 0.5, H * 0.5, Math.hypot(W, H) * 0.53);
+  vignette.addColorStop(0, 'rgba(10,8,5,0)');
+  vignette.addColorStop(1, isBright ? 'rgba(19,21,20,0.12)' : 'rgba(6,8,10,0.38)');
+  ctx.fillStyle = vignette; ctx.fillRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.globalAlpha = 0.018; ctx.fillStyle = grainPattern; ctx.fillRect(0, 0, W, H);
+  ctx.restore();
+
+  drawLabels();
+  drawSubtitles(t, isBright);
+});
+</script>
+</body>
+</html>
