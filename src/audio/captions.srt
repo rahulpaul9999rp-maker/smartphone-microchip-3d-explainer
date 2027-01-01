@@ -1,0 +1,72 @@
+1
+00:00:00,300 --> 00:00:03,100
+Kabhi socha hai? Phone screen par ek tap karte ho,
+
+2
+00:00:03,100 --> 00:00:06,000
+aur turant video chal jaati hai ya app khul jaata hai!
+
+3
+00:00:06,000 --> 00:00:08,800
+Andar aisa kya hai jo itni tezi se kaam karta hai?
+
+4
+00:00:09,300 --> 00:00:13,000
+Iske peeche hai phone ka sabse chhota, powerful dimaag —
+
+5
+00:00:13,000 --> 00:00:16,000
+Microchip, jise hum Processor kehte hain.
+
+6
+00:00:16,000 --> 00:00:18,800
+Nakhun ke size ka ek chhota sa silicon tukda.
+
+7
+00:00:19,300 --> 00:00:22,800
+Ye chip layered silicon die aur metal lid se bani hai.
+
+8
+00:00:22,800 --> 00:00:26,200
+Neeche substrate aur hundreds of tiny solder balls.
+
+9
+00:00:26,200 --> 00:00:28,800
+Chaliye is silicon die ke andar zoom karein.
+
+10
+00:00:29,300 --> 00:00:32,800
+Jaise hi screen touch hoti hai, tiny electric signals
+
+11
+00:00:32,800 --> 00:00:36,200
+bent copper lines se hote huye aage bhaagte hain,
+
+12
+00:00:36,200 --> 00:00:38,800
+aur vertical vias se crossing layers paar karte hain.
+
+13
+00:00:39,300 --> 00:00:42,600
+Andar hain billions of microscopic switches — Transistors.
+
+14
+00:00:42,600 --> 00:00:45,800
+Har transistor sirf ON (1) ya OFF (0) karta hai.
+
+15
+00:00:45,800 --> 00:00:48,600
+Yellow gate khulte hi cyan channel ban jaata hai,
+
+16
+00:00:48,600 --> 00:00:51,800
+aur croreon switches ek second mein calculations solve karte hain.
+
+17
+00:00:52,300 --> 00:00:55,600
+Toh screen par dikhne wala ye fast magic
+
+18
+00:00:55,600 --> 00:00:59,600
+ek chhoti si silicon chip ke electric switches ka kamaal hai!
+
