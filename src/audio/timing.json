@@ -1,0 +1,130 @@
+{
+  "duration": 60.0,
+  "engine": "timing-only",
+  "voice": null,
+  "beats": [
+    {
+      "index": 0,
+      "start": 0.0,
+      "end": 9.0
+    },
+    {
+      "index": 1,
+      "start": 9.0,
+      "end": 19.0
+    },
+    {
+      "index": 2,
+      "start": 19.0,
+      "end": 29.0
+    },
+    {
+      "index": 3,
+      "start": 29.0,
+      "end": 39.0
+    },
+    {
+      "index": 4,
+      "start": 39.0,
+      "end": 52.0
+    },
+    {
+      "index": 5,
+      "start": 52.0,
+      "end": 60.0
+    }
+  ],
+  "cues": [
+    {
+      "start": 0.3,
+      "end": 3.1,
+      "text": "Kabhi socha hai? Phone screen par ek tap karte ho,"
+    },
+    {
+      "start": 3.1,
+      "end": 6.0,
+      "text": "aur turant video chal jaati hai ya app khul jaata hai!"
+    },
+    {
+      "start": 6.0,
+      "end": 8.8,
+      "text": "Andar aisa kya hai jo itni tezi se kaam karta hai?"
+    },
+    {
+      "start": 9.3,
+      "end": 13.0,
+      "text": "Iske peeche hai phone ka sabse chhota, powerful dimaag —"
+    },
+    {
+      "start": 13.0,
+      "end": 16.0,
+      "text": "Microchip, jise hum Processor kehte hain."
+    },
+    {
+      "start": 16.0,
+      "end": 18.8,
+      "text": "Nakhun ke size ka ek chhota sa silicon tukda."
+    },
+    {
+      "start": 19.3,
+      "end": 22.8,
+      "text": "Ye chip layered silicon die aur metal lid se bani hai."
+    },
+    {
+      "start": 22.8,
+      "end": 26.2,
+      "text": "Neeche substrate aur hundreds of tiny solder balls."
+    },
+    {
+      "start": 26.2,
+      "end": 28.8,
+      "text": "Chaliye is silicon die ke andar zoom karein."
+    },
+    {
+      "start": 29.3,
+      "end": 32.8,
+      "text": "Jaise hi screen touch hoti hai, tiny electric signals"
+    },
+    {
+      "start": 32.8,
+      "end": 36.2,
+      "text": "bent copper lines se hote huye aage bhaagte hain,"
+    },
+    {
+      "start": 36.2,
+      "end": 38.8,
+      "text": "aur vertical vias se crossing layers paar karte hain."
+    },
+    {
+      "start": 39.3,
+      "end": 42.6,
+      "text": "Andar hain billions of microscopic switches — Transistors."
+    },
+    {
+      "start": 42.6,
+      "end": 45.8,
+      "text": "Har transistor sirf ON (1) ya OFF (0) karta hai."
+    },
+    {
+      "start": 45.8,
+      "end": 48.6,
+      "text": "Yellow gate khulte hi cyan channel ban jaata hai,"
+    },
+    {
+      "start": 48.6,
+      "end": 51.8,
+      "text": "aur croreon switches ek second mein calculations solve karte hain."
+    },
+    {
+      "start": 52.3,
+      "end": 55.6,
+      "text": "Toh screen par dikhne wala ye fast magic"
+    },
+    {
+      "start": 55.6,
+      "end": 59.6,
+      "text": "ek chhoti si silicon chip ke electric switches ka kamaal hai!"
+    }
+  ],
+  "full_text": "Kabhi socha hai? Tum bas phone ki screen par ek tap karte ho, aur turant video chal jaati hai ya app khul jaata hai! Lekin phone ke andar aisa kya hai jo itni tezi se kaam karta hai? Iske peeche hai phone ka sabse chhota, lekin sabse powerful dimaag — Microchip, jise Processor kehte hain. Ye chip tumhare nakhun ke size ke ek Silicon ke tukde se bani hoti hai. Agar hum iske andar zoom karein, toh isme billions of microscopic switches hote hain, jinhe Transistors kehte hain. Har transistor sirf do kaam karta hai — ON ya OFF, yaani 1 aur 0. Jaise hi tum screen touch karte ho, tiny electric signals copper lines se hote huye in transistors tak pahunchte hain. Ek second mein ye billions of switches croreon baar ON-OFF hokar calculations solve karte hain, aur turant tumhari screen par photo, app ya video dikha dete hain. Yani screen par dikhne wala ye magic asal mein ek chhoti si silicon chip ke andar bijli ke switches ka kamaal hai!"
+}
